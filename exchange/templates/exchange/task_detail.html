@@ -1,0 +1,56 @@
+{% extends "auth/base.html" %}
+
+{% block title %}{{ task.item.title }} — GoGlobal{% endblock %}
+
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="task-heading">
+  <h1 id="task-heading" class="auth-heading">
+    {{ task.item.title }}
+  </h1>
+
+  <dl class="catalog-details">
+    <div>
+      <dt>Студент</dt>
+      <dd>{{ task.participation.student.full_name|default:task.participation.student.email }}</dd>
+    </div>
+    <div>
+      <dt>Этап</dt>
+      <dd>{{ task.item.get_stage_display }}</dd>
+    </div>
+    <div>
+      <dt>Статус</dt>
+      <dd>{{ task.get_status_display }}</dd>
+    </div>
+    <div>
+      <dt>Срок</dt>
+      <dd>
+        {% if task.due_at %}
+          {{ task.due_at|date:"d.m.Y H:i" }}
+        {% else %}
+          Не задан
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt>Назначил</dt>
+      <dd>{{ task.assigned_by.full_name|default:task.assigned_by.email }}</dd>
+    </div>
+  </dl>
+
+  {% if can_edit %}
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:task_deadline' task.pk %}"
+    >
+      Изменить срок
+    </a>
+  {% endif %}
+
+  <a
+    class="secondary-button"
+    href="{% url 'exchange:participation_tasks' task.participation.pk %}"
+  >
+    К списку задач
+  </a>
+</section>
+{% endblock %}

@@ -2,14 +2,16 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import curator_required
+from django.contrib.auth.decorators import login_required
 from accounts.models import StudentProfile, User
 
 from . import services
 from .forms import (AssignBuddyForm, ChecklistItemForm, ParticipationForm,
-                    RouteForm, UniversityForm)
+                    RouteForm, TaskAssignForm, TaskDeadlineForm, UniversityForm)
 from .models import (BuddyAssignment, ChecklistItem, ExchangeParticipation,
-                     ExchangeRoute, University)
-from .permissions import can_edit_participation
+                     ExchangeRoute, PersonalTask, University)
+from .permissions import (can_assign_item, can_edit_participation,
+                          can_view_task, is_responsible_for_task)
 
 from django.db.models import Prefetch
 from .models import Stage
@@ -540,3 +542,117 @@ def route_archive_confirm(request, pk):
             "has_active_participations": has_active_participations,
         },
     )
+
+
+# Персональные задачи
+
+@login_required
+def my_task_list(request):
+    """студент смотрит задачи своего активного участия."""
+    p = (request.user.participations
+         .filter(is_completed=False).select_related("route").first())
+    if p is None:
+        return render(request, "exchange/tasks.html",
+                      {"participation": None, "tasks": []})
+    try:
+        tasks = services.tasks_for_participation(request.user, p)
+    except services.PermissionDenied_:
+        return _forbidden(request)
+    return render(request, "exchange/tasks.html",
+                  {"participation": p, "tasks": tasks})
+
+
+@login_required
+def participation_task_list(request, pk):
+    """Список задач участия: куратор видит все этапы, buddy — текущий."""
+    p = get_object_or_404(
+        ExchangeParticipation.objects.select_related("route", "student"), pk=pk)
+    try:
+        tasks = services.tasks_for_participation(request.user, p)
+    except services.PermissionDenied_:
+        return _forbidden(request)
+    can_assign = any(
+        can_assign_item(request.user, p, item)
+        for item in p.route.checklist_items.filter(is_archived=False))
+    return render(request, "exchange/tasks.html", {
+        "participation": p, "tasks": tasks, "can_assign": can_assign,
+    })
+
+
+@login_required
+def task_detail(request, pk):
+    """FR-02: карточка задачи. Связанная инструкция появится в блоке знаний."""
+    task = get_object_or_404(
+        PersonalTask.objects.select_related("item", "participation"), pk=pk)
+    if not can_view_task(request.user, task):
+        return _forbidden(request)
+    return render(request, "exchange/task_detail.html", {
+        "task": task,
+        "can_edit": is_responsible_for_task(request.user, task),
+    })
+
+
+@login_required
+def task_assign(request, participation_pk):
+    """назначение задач по пунктам текущего этапа. Повтор безопасен.
+
+    Доступно ответственному за текущий этап.
+    """
+    p = get_object_or_404(
+        ExchangeParticipation.objects.select_related("route", "student"),
+        pk=participation_pk)
+    applicable_ids = [
+        item.pk for item in p.route.checklist_items
+        .filter(is_archived=False).order_by("stage", "display_order", "id")
+        if can_assign_item(request.user, p, item)
+    ]
+    if not applicable_ids:
+        return _forbidden(request, "Сейчас нет пунктов, которые вы можете назначить.")
+    applicable = ChecklistItem.objects.filter(pk__in=applicable_ids)
+    if request.method == "POST":
+        form = TaskAssignForm(request.POST, items=applicable)
+        if form.is_valid():
+            created_count, skipped = 0, 0
+            try:
+                for item in form.cleaned_data["items"]:
+                    _, created = services.assign_task(
+                        request.user, p, item, form.cleaned_data["due_at"])
+                    created_count += int(created)
+                    skipped += int(not created)
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            if skipped:
+                messages.info(
+                    request,
+                    f"Повтор: {skipped} шт. уже были назначены ранее — не изменились.")
+            return redirect("exchange:participation_tasks", pk=p.pk)
+    else:
+        form = TaskAssignForm(items=applicable)
+    return render(request, "auth/form.html", {
+        "heading": f"Назначить задачи — {p.student.email}",
+        "form": form, "button": "Назначить",
+    })
+
+
+@login_required
+def task_deadline_edit(request, pk):
+    """срок меняет ответственный за этап задачи."""
+    task = get_object_or_404(
+        PersonalTask.objects.select_related("participation", "item"), pk=pk)
+    if not is_responsible_for_task(request.user, task):
+        return _forbidden(request)
+    if request.method == "POST":
+        form = TaskDeadlineForm(request.POST)
+        if form.is_valid():
+            try:
+                services.set_task_deadline(
+                    request.user, task, form.cleaned_data["due_at"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            return redirect("exchange:task_detail", pk=task.pk)
+    else:
+        form = TaskDeadlineForm(initial={"due_at": task.due_at})
+    return render(request, "auth/form.html", {
+        "heading": f"Срок задачи — {task.item.title}",
+        "form": form, "button": "Сохранить",
+    })

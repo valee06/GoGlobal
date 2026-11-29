@@ -85,3 +85,283 @@ class AccessTests(TestCase):
             {"route": self.route.id, "current_stage": 1, "buddy": buddy.id})
         p = ExchangeParticipation.objects.get(student=self.student)
         self.assertEqual(p.buddy_assignments.count(), 0)
+
+
+# Персональные задачи  
+
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.core import mail
+from django.utils import timezone
+
+from accounts.models import AuditEvent
+from .models import ChecklistItem, PersonalTask, TaskStatus
+from .permissions import can_view_task
+from .services import (PermissionDenied_, advance_stage, assign_task,
+                       set_task_deadline)
+
+
+class PersonalTaskTests(TestCase):
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.other_route = ExchangeRoute.objects.create(
+            name="Б—А", from_university=self.u2, to_university=self.u1)
+        self.item1 = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.PREPARATION, title="Паспорт", display_order=1)
+        self.item2 = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.PREPARATION, title="Виза", display_order=2)
+        self.item_stage2 = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.STAY, title="Регистрация", display_order=1)
+        self.foreign_item = ChecklistItem.objects.create(
+            route=self.other_route, stage=Stage.PREPARATION, title="Чужой пункт")
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.other_curator = user("c2@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.other_student = user("s2@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+        self.future = timezone.now() + timedelta(days=7)
+
+    def _move_to_stay(self):
+        """Переводим участие на этап stay и назначаем buddy."""
+        advance_stage(self.curator, self.p)
+        self.p.refresh_from_db()
+        assign_buddy(self.curator, self.p, self.buddy)
+
+    # ограничения и назначение 
+
+    def test_unique_task_per_item(self):
+        PersonalTask.objects.create(
+            participation=self.p, item=self.item1, assigned_by=self.curator)
+        with self.assertRaises(IntegrityError):
+            PersonalTask.objects.create(
+                participation=self.p, item=self.item1, assigned_by=self.curator)
+
+    def test_assign_task_writes_audit_event(self):
+        task, created = assign_task(self.curator, self.p, self.item1, self.future)
+        self.assertTrue(created)
+        self.assertEqual(task.status, TaskStatus.PENDING)
+        self.assertEqual(task.due_at, self.future)
+        event = AuditEvent.objects.get(operation="task.assign")
+        self.assertEqual(event.object_id, str(task.pk))
+        self.assertEqual(event.actor, self.curator)
+        self.assertEqual(event.result, "success")
+
+    def test_assign_task_is_idempotent(self):
+        task1, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        task2, created = assign_task(self.curator, self.p, self.item1, None)
+        self.assertFalse(created)
+        self.assertEqual(task1.pk, task2.pk)
+        task2.refresh_from_db()
+        self.assertEqual(task2.due_at, self.future)  # повтор не затирает данные
+        self.assertEqual(PersonalTask.objects.count(), 1)
+        self.assertEqual(
+            AuditEvent.objects.filter(operation="task.assign").count(), 1)
+
+    def test_assign_rejects_foreign_item(self):
+        with self.assertRaises(ValueError):
+            assign_task(self.curator, self.p, self.foreign_item)
+        self.assertEqual(PersonalTask.objects.count(), 0)
+
+    def test_assign_rejects_archived_item(self):
+        self.item1.is_archived = True
+        self.item1.save()
+        with self.assertRaises(PermissionDenied_):
+            assign_task(self.curator, self.p, self.item1)
+
+    def test_assign_rejects_past_deadline(self):
+        with self.assertRaises(ValueError):
+            assign_task(self.curator, self.p, self.item1,
+                        timezone.now() - timedelta(days=1))
+
+    def test_assign_rejects_foreign_curator(self):
+        with self.assertRaises(PermissionDenied_):
+            assign_task(self.other_curator, self.p, self.item1)
+
+    # разделение ответственности по этапам
+
+    def test_curator_cannot_assign_stay_item(self):
+        """Задачи stay назначает только buddy, даже на этапе stay."""
+        self._move_to_stay()
+        with self.assertRaises(PermissionDenied_):
+            assign_task(self.curator, self.p, self.item_stage2)
+
+    def test_curator_cannot_assign_future_stage_item(self):
+        """Назначаются только пункты текущего этапа."""
+        with self.assertRaises(PermissionDenied_):
+            assign_task(self.curator, self.p, self.item_stage2)
+
+    def test_buddy_assigns_stay_item_on_stay(self):
+        self._move_to_stay()
+        task, created = assign_task(self.buddy, self.p, self.item_stage2, self.future)
+        self.assertTrue(created)
+        self.assertEqual(task.assigned_by, self.buddy)
+
+    def test_buddy_cannot_assign_before_stay(self):
+        assign_buddy(self.curator, self.p, self.buddy)  # этап ещё preparation
+        with self.assertRaises(PermissionDenied_):
+            assign_task(self.buddy, self.p, self.item_stage2)
+
+    def test_buddy_cannot_assign_preparation_item(self):
+        self._move_to_stay()
+        with self.assertRaises(PermissionDenied_):
+            assign_task(self.buddy, self.p, self.item1)
+
+    # срок задачи
+
+    def test_deadline_change_writes_audit_event(self):
+        task, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        new_due = self.future + timedelta(days=3)
+        set_task_deadline(self.curator, task, new_due)
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, new_due)
+        event = AuditEvent.objects.get(operation="deadline.change", result="success")
+        self.assertEqual(event.object_id, str(task.pk))
+
+    def test_deadline_change_sends_email_with_new_date(self):
+        task, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        new_due = self.future + timedelta(days=3)
+        set_task_deadline(self.curator, task, new_due)
+        self.assertEqual(len(mail.outbox), 1)
+        letter = mail.outbox[0]
+        self.assertEqual(letter.to, [self.student.email])
+        self.assertIn("Паспорт", letter.subject)
+        # в письме уже новый срок и защищённая ссылка на карточку
+        self.assertIn(timezone.localtime(new_due).strftime("%d.%m.%Y %H:%M"), letter.body)
+        self.assertIn(f"/exchange/tasks/{task.pk}/", letter.body)
+
+    def test_deadline_email_failure_keeps_saved_deadline(self):
+        """Ошибка отправки не откатывает срок и отражается в аудите (FR-17 п. 4)."""
+        task, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        new_due = self.future + timedelta(days=3)
+        with patch("exchange.services.send_deadline_changed", side_effect=RuntimeError):
+            set_task_deadline(self.curator, task, new_due)
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, new_due)  # срок сохранён
+        event = AuditEvent.objects.get(operation="deadline.change", result="error")
+        self.assertEqual(event.reason_code, "mail_unknown")
+
+    def test_deadline_change_denied_for_student(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        with self.assertRaises(PermissionDenied_):
+            set_task_deadline(self.student, task, self.future)
+
+    def test_buddy_changes_stay_task_deadline(self):
+        self._move_to_stay()
+        task, _ = assign_task(self.buddy, self.p, self.item_stage2, self.future)
+        new_due = self.future + timedelta(days=5)
+        set_task_deadline(self.buddy, task, new_due)
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, new_due)
+
+    def test_buddy_cannot_change_preparation_task_deadline(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        task, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        with self.assertRaises(PermissionDenied_):
+            set_task_deadline(self.buddy, task, self.future + timedelta(days=1))
+
+    # просрочка
+
+    def test_is_overdue_rules(self):
+        past = timezone.now() - timedelta(days=1)
+        task = PersonalTask.objects.create(
+            participation=self.p, item=self.item1, assigned_by=self.curator,
+            status=TaskStatus.PENDING, due_at=past)
+        self.assertTrue(task.is_overdue())
+        for status, expected in [
+                (TaskStatus.NEEDS_REVISION, True),
+                (TaskStatus.AWAITING_CONFIRMATION, False),
+                (TaskStatus.CONFIRMED, False)]:
+            task.status = status
+            self.assertEqual(task.is_overdue(), expected, status)
+        task.status = TaskStatus.PENDING
+        task.due_at = None
+        self.assertFalse(task.is_overdue())          # без срока — не просрочена
+        task.due_at = past
+        task.is_archived = True
+        self.assertFalse(task.is_overdue())          # архив — не просрочена
+        task.is_archived = False
+        task.due_at = self.future
+        self.assertFalse(task.is_overdue())          # срок в будущем
+
+    # чтение: своё, текущий этап, без архива
+
+    def test_student_sees_only_current_stage_tasks(self):
+        t1, _ = assign_task(self.curator, self.p, self.item1)
+        t2 = PersonalTask.objects.create(
+            participation=self.p, item=self.item_stage2, assigned_by=self.curator)
+        self.assertTrue(can_view_task(self.student, t1))
+        self.assertFalse(can_view_task(self.student, t2))  # этап ещё не наступил
+
+    def test_curator_sees_all_stages(self):
+        t2 = PersonalTask.objects.create(
+            participation=self.p, item=self.item_stage2, assigned_by=self.curator)
+        self.assertTrue(can_view_task(self.curator, t2))
+
+    def test_buddy_sees_only_current_stage(self):
+        t1, _ = assign_task(self.curator, self.p, self.item1)
+        assign_buddy(self.curator, self.p, self.buddy)
+        self.assertTrue(can_view_task(self.buddy, t1))
+        advance_stage(self.curator, self.p)
+        t1 = PersonalTask.objects.get(pk=t1.pk)  # участие обновилось
+        self.assertFalse(can_view_task(self.buddy, t1))  # этап ушёл вперёд
+
+    def test_foreign_student_cannot_view_task(self):
+        t1, _ = assign_task(self.curator, self.p, self.item1)
+        self.assertFalse(can_view_task(self.other_student, t1))
+
+    # представления
+
+    def test_my_tasks_page_lists_current_stage_only(self):
+        assign_task(self.curator, self.p, self.item1)
+        PersonalTask.objects.create(
+            participation=self.p, item=self.item_stage2, assigned_by=self.curator)
+        PersonalTask.objects.create(
+            participation=self.p, item=self.item2, assigned_by=self.curator,
+            is_archived=True)
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/tasks/")
+        self.assertEqual(response.status_code, 200)
+        titles = [t.item.title for t in response.context["tasks"]]
+        self.assertEqual(titles, ["Паспорт"])  # будущий этап и архив скрыты
+
+    def test_task_detail_forbidden_for_foreign_student(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        self.client.force_login(self.other_student)
+        response = self.client.get(f"/exchange/tasks/{task.pk}/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_assign_view_post_creates_tasks_once(self):
+        self.client.force_login(self.curator)
+        url = f"/exchange/participations/{self.p.pk}/tasks/assign/"
+        data = {"items": [self.item1.pk, self.item2.pk], "due_at": ""}
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PersonalTask.objects.count(), 2)
+        response = self.client.post(url, data)  # повтор безопасен
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PersonalTask.objects.count(), 2)
+
+    def test_assign_view_denied_for_foreign_curator(self):
+        self.client.force_login(self.other_curator)
+        response = self.client.post(
+            f"/exchange/participations/{self.p.pk}/tasks/assign/",
+            {"items": [self.item1.pk], "due_at": ""})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(PersonalTask.objects.count(), 0)
+
+    def test_assign_view_allows_buddy_on_stay(self):
+        self._move_to_stay()
+        self.client.force_login(self.buddy)
+        response = self.client.post(
+            f"/exchange/participations/{self.p.pk}/tasks/assign/",
+            {"items": [self.item_stage2.pk], "due_at": ""})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            PersonalTask.objects.get(item=self.item_stage2).assigned_by, self.buddy)

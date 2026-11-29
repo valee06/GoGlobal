@@ -126,3 +126,69 @@ class BuddyAssignment(models.Model):
                 name="one_active_buddy_per_participation",
             ),
         ]
+
+
+class TaskStatus(models.TextChoices):
+    """Статусы персональной задачи"""
+    PENDING = "pending", "Ожидает выполнения"
+    AWAITING_CONFIRMATION = "awaiting_confirmation", "На проверке"
+    CONFIRMED = "confirmed", "Подтверждена"
+    NEEDS_REVISION = "needs_revision", "Возвращена на доработку"
+
+
+class PersonalTask(models.Model):
+    """Персональная задача студента по пункту чек-листа его маршрута.
+    Назначение — только через services.assign_task(): там проверки прав,
+    атомарность и идемпотентность (повторный запрос не создаёт дубликат
+    и не затирает состояние уже существующей задачи)."""
+    participation = models.ForeignKey(
+        ExchangeParticipation, on_delete=models.CASCADE, related_name="tasks")
+    item = models.ForeignKey(
+        ChecklistItem, on_delete=models.PROTECT, related_name="personal_tasks")
+    status = models.CharField(
+        max_length=32, choices=TaskStatus.choices, default=TaskStatus.PENDING)
+    due_at = models.DateTimeField(
+        null=True, blank=True)  # срок; None — задача без дедлайна и напоминаний
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="assigned_tasks")
+
+    # Поля подачи и проверки. Заполняет только жизненный цикл задачи,
+    # напрямую формами не редактируются.
+    submission_comment = models.TextField(blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="reviewed_tasks")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_comment = models.TextField(blank=True)  # причина возврата на доработку
+
+    is_archived = models.BooleanField(default=False)  # архив при смене этапа
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["item__stage", "item__display_order", "id"]
+        constraints = [
+            # защита повторов: один пункт маршрута = одна задача на участие
+            models.UniqueConstraint(
+                fields=["participation", "item"],
+                name="one_task_per_item_per_participation",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["participation", "status"]),
+        ]
+
+    def is_overdue(self, now=None):
+        """просрочка — вычисляемый признак, статус задачи не меняется.
+        Истинно только для неархивной задачи в pending/needs_revision
+        с заданным сроком строго в прошлом."""
+        now = now or timezone.now()
+        return (not self.is_archived
+                and self.status in (TaskStatus.PENDING, TaskStatus.NEEDS_REVISION)
+                and self.due_at is not None and self.due_at < now)
+
+    def __str__(self):
+        return f"{self.item.title} — {self.participation.student.email}"

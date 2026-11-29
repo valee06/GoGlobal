@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 
 from .models import ChecklistItem, ExchangeParticipation, ExchangeRoute, University
 
@@ -271,4 +272,47 @@ class AssignBuddyForm(forms.Form):
             role=User.Role.BUDDY, is_approved=True, is_active=True),
         label="Buddy",
         empty_label="— выберите buddy —",
+    )
+
+
+# Персональные задачи 
+
+class AwareDateTimeField(forms.DateTimeField):
+    """datetime-local отдаёт naive-время — локальное серверное."""
+    def clean(self, value):
+        value = super().clean(value)
+        if value is not None and timezone.is_naive(value):
+            value = timezone.make_aware(value)
+        return value
+
+
+class TaskAssignForm(forms.Form):
+    """назначение задач по пунктам чек-листа текущего этапа.
+
+    Один срок применяется ко всем выбранным пунктам; персональные сроки
+    затем правятся на странице каждой задачи.
+    """
+    items = forms.ModelMultipleChoiceField(
+        queryset=ChecklistItem.objects.none(), label="Пункты чек-листа",
+        widget=forms.CheckboxSelectMultiple)
+    due_at = AwareDateTimeField(
+        required=False, label="Срок (необязательно)",
+        widget=forms.DateTimeInput(
+            attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        help_text="Без срока напоминания по задаче не планируются.",
+    )
+
+    def __init__(self, *args, items=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if items is not None:
+            self.fields["items"].queryset = items
+
+
+class TaskDeadlineForm(forms.Form):
+    """изменение срока персональной задачи."""
+    due_at = AwareDateTimeField(
+        required=False, label="Новый срок",
+        widget=forms.DateTimeInput(
+            attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        help_text="Оставьте пустым, чтобы убрать срок (напоминания отменятся).",
     )

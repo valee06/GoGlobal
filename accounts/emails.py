@@ -4,6 +4,7 @@ from smtplib import SMTPRecipientsRefused, SMTPResponseException
 from django.conf import settings
 from django.core.mail import send_mail
 from django.utils.translation import get_language
+from django.utils import timezone
 
 
 class MailResult(Enum):
@@ -111,3 +112,30 @@ def send_approval_request(user) -> MailResult:
         "Если заявка не наша — ничего не делайте: без одобрения доступ не откроется."
     )
     return send_email(settings.TEAM_NOTIFICATIONS_EMAIL, subject, message)
+
+
+def send_deadline_changed(task) -> MailResult:
+    """уведомление студенту о переносе срока задачи.
+
+    Содержит уже сохранённый новый срок и ссылку на карточку задачи;
+    доступ по ссылке всё равно проверяется сервером после входа.
+    """
+    student = task.participation.student
+    due = (timezone.localtime(task.due_at).strftime("%d.%m.%Y %H:%M")
+           if task.due_at else None)
+    url = f"{settings.SITE_URL}/exchange/tasks/{task.pk}/"
+    if get_language() == "en":
+        subject = f"GoGlobal: deadline changed for task #{task.pk}"
+        message = (
+            f"The deadline for \"{task.item.title}\" has been changed.\n\n"
+            f"New deadline: {due or 'not set'}\n\n"
+            f"Open the task: {url}\n"
+        )
+    else:
+        subject = f"GoGlobal: перенесён срок задачи «{task.item.title}»"
+        message = (
+            f"Срок задачи «{task.item.title}» изменён.\n\n"
+            f"Новый срок: {due or 'не установлен'}\n\n"
+            f"Открыть задачу: {url}\n"
+        )
+    return send_email(student.email, subject, message)

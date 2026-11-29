@@ -1,8 +1,15 @@
 from django.db import transaction
 from django.utils import timezone
 
-from .models import BuddyAssignment, ExchangeParticipation, Stage
-from .permissions import can_edit_participation, is_active_buddy
+from accounts.audit import record_domain_event
+from accounts.emails import MailResult, send_deadline_changed
+from accounts.models import User
+from .models import (
+    BuddyAssignment, ExchangeParticipation, PersonalTask, Stage,
+)
+from .permissions import (can_assign_item, can_edit_participation,
+                          can_view_participation, is_active_buddy,
+                          is_responsible_for_task)
 
 
 class PermissionDenied_(Exception):
@@ -60,3 +67,87 @@ def end_assignment(user, assignment):
     assignment.ended_at = timezone.now()
     assignment.save(update_fields=["ended_at"])
     return assignment
+
+
+# Персональные задачи
+
+def assign_task(user, participation, item, due_at=None):
+    """Назначить студенту задачу по пункту чек-листа его маршрута.
+
+    Повторный запрос с тем же пунктом вернёт
+    существующую задачу, не создавая дубликат.
+    Возвращает (task, created).
+    """
+    if item.route_id != participation.route_id:
+        raise ValueError("Пункт не принадлежит маршруту участия")
+    if not can_assign_item(user, participation, item):
+        raise PermissionDenied_(
+            "Назначать задачи этого этапа может только ответственный за этап "
+            "(куратор — preparation/return, действующий buddy — stay)")
+    if due_at is not None and due_at <= timezone.now():
+        raise ValueError("Срок задачи должен быть в будущем")
+    with transaction.atomic():
+        # блокируем участие: конкурентная смена этапа/завершение не пройдёт
+        # между проверками и сохранением
+        participation = (ExchangeParticipation.objects
+                         .select_for_update().get(pk=participation.pk))
+        task, created = PersonalTask.objects.get_or_create(
+            participation=participation, item=item,
+            defaults={"assigned_by": user, "due_at": due_at},
+        )
+        if created:
+            # контракт для планировщика напоминаний: на это событие
+            # планируется напоминание за 24 часа до due_at
+            record_domain_event(
+                operation="task.assign", object_type="task",
+                result="success", actor_id=user.id, object_id=task.pk,
+            )
+    return task, created
+
+
+def set_task_deadline(user, task, due_at):
+    """Изменить срок персональной задачи.
+
+    Меняет только ответственный за этап задачи. Статус и поля решения
+    сохраняются (обновляется только due_at). После сохранения студенту
+    уходит уведомление с уже новым сроком; ошибка отправки не откатывает
+    срок, а фиксируется в аудите результатом error.
+    """
+    if not is_responsible_for_task(user, task):
+        raise PermissionDenied_(
+            "Срок меняет только ответственный за этап задачи "
+            "(куратор — preparation/return, действующий buddy — stay)")
+    if due_at is not None and due_at <= timezone.now():
+        raise ValueError("Срок задачи должен быть в будущем")
+    with transaction.atomic():
+        task.due_at = due_at
+        task.save(update_fields=["due_at", "updated_at"])
+        # контракт для планировщика напоминаний: пересчитать отправки задачи
+        record_domain_event(
+            operation="deadline.change", object_type="task",
+            result="success", actor_id=user.id, object_id=task.pk,
+        )
+    # уведомление — строго после сохранения; сбой почты не откатывает срок, а отражается в аудите
+    try:
+        result = send_deadline_changed(task)
+    except Exception:
+        result = None
+    if result is not MailResult.ACCEPTED:
+        record_domain_event(
+            operation="deadline.change", object_type="task",
+            result="error", actor_id=user.id, object_id=task.pk,
+            reason_code="mail_rejected" if result is MailResult.REJECTED
+                        else "mail_unknown",
+        )
+    return task
+
+
+def tasks_for_participation(user, participation):
+    """Задачи участия, видимые пользователю: студент и buddy —
+    только текущий этап; куратор — все этапы своих студентов."""
+    if not can_view_participation(user, participation):
+        raise PermissionDenied_("Нет права видеть задачи этого участия")
+    qs = participation.tasks.filter(is_archived=False).select_related("item")
+    if user.role in (User.Role.STUDENT, User.Role.BUDDY):
+        qs = qs.filter(item__stage=participation.current_stage)
+    return qs

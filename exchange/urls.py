@@ -53,4 +53,11 @@ urlpatterns = [
     # Назначение buddy 
     path("participations/<int:pk>/assign-buddy/", views.assign_buddy_view, name="assign_buddy"),
     path("assignments/<int:pk>/end/", views.end_assignment_view, name="end_assignment"),
+
+     # Персональные задачи
+    path("tasks/", views.my_task_list, name="my_tasks"),
+    path("participations/<int:pk>/tasks/", views.participation_task_list, name="participation_tasks"),
+    path("participations/<int:participation_pk>/tasks/assign/", views.task_assign, name="task_assign"),
+    path("tasks/<int:pk>/", views.task_detail, name="task_detail"),
+    path("tasks/<int:pk>/deadline/", views.task_deadline_edit, name="task_deadline"),
 ]

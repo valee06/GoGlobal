@@ -1,0 +1,79 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Задачи — GoGlobal{% endblock %}
+
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="tasks-heading">
+  <h1 id="tasks-heading" class="auth-heading">
+    {% if participation %}
+      Задачи — {{ participation.route.name }}
+    {% else %}
+      Задачи
+    {% endif %}
+  </h1>
+
+  {% if not participation %}
+    <p class="auth-message">
+      У вас пока нет активного участия в обмене — задачи появятся,
+      когда куратор оформит участие и назначит их.
+    </p>
+  {% else %}
+    <dl class="catalog-details">
+      <div>
+        <dt>Студент</dt>
+        <dd>{{ participation.student.full_name|default:participation.student.email }}</dd>
+      </div>
+      <div>
+        <dt>Текущий этап</dt>
+        <dd>{{ participation.get_current_stage_display }}</dd>
+      </div>
+    </dl>
+
+    {% if not tasks %}
+      <p class="auth-message">Задач пока нет.</p>
+    {% endif %}
+
+    <ul class="catalog-list">
+      {% for task in tasks %}
+        <li class="catalog-item">
+          <h2 class="catalog-name">
+            <a href="{% url 'exchange:task_detail' task.pk %}">
+              {{ task.item.title }}
+            </a>
+          </h2>
+
+          <dl class="catalog-details">
+            <div>
+              <dt>Этап</dt>
+              <dd>{{ task.item.get_stage_display }}</dd>
+            </div>
+            <div>
+              <dt>Статус</dt>
+              <dd>{{ task.get_status_display }}</dd>
+            </div>
+            <div>
+              <dt>Срок</dt>
+              <dd>
+                {% if task.due_at %}
+                  {{ task.due_at|date:"d.m.Y H:i" }}
+                {% else %}
+                  Не задан
+                {% endif %}
+              </dd>
+            </div>
+          </dl>
+        </li>
+      {% endfor %}
+    </ul>
+
+    {% if can_assign %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:task_assign' participation.pk %}"
+      >
+        Назначить задачу
+      </a>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

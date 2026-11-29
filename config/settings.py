@@ -13,6 +13,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 DEBUG = os.getenv("DEBUG", "0") == "1"
 ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
+# Базовый URL сайта — для ссылок в письмах (уведомления о задачах)
+SITE_URL = os.getenv("SITE_URL", "http://127.0.0.1:8000")
 
 
 INSTALLED_APPS = [
