@@ -147,6 +147,10 @@ except ValidationError as exc:
         "DEFAULT_FROM_EMAIL должен содержать корректный email."
     ) from exc
 
+TEAM_NOTIFICATIONS_EMAIL = os.getenv(
+    "TEAM_NOTIFICATIONS_EMAIL",
+    "noreplygoglobal@yandex.ru",
+)
 
 EMAIL_CODE_TTL_MINUTES = 10
 RESET_CODE_TTL_MINUTES = 12

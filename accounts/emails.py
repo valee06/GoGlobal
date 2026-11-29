@@ -95,3 +95,19 @@ def send_code_email_or_raise(to: str, code: str, purpose: str) -> None:
 
     if result is not MailResult.ACCEPTED:
         raise MailSendError(result)
+
+def send_approval_request(user) -> MailResult:
+    """Уведомление команде: куратор/buddy подтвердил почту и ждёт одобрения.
+
+    Сбой отправки не должен ломать подтверждение почты."""
+    role_label = user.get_role_display()
+    subject = f"GoGlobal: новый {role_label} ждёт одобрения"
+    message = (
+        f"В GoGlobal зарегистрировался и подтвердил почту новый {role_label}.\n\n"
+        f"Имя: {user.full_name or '—'}\n"
+        f"Email: {user.email}\n\n"
+        "Чтобы открыть доступ, выполните на сервере:\n"
+        f"python manage.py approve_user {user.email} --by \"<ваше имя>\" --approve\n\n"
+        "Если заявка не наша — ничего не делайте: без одобрения доступ не откроется."
+    )
+    return send_email(settings.TEAM_NOTIFICATIONS_EMAIL, subject, message)

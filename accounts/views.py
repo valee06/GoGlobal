@@ -8,7 +8,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.utils.translation import gettext as _
 
-from .emails import MailSendError
+from .emails import MailResult, MailSendError, send_approval_request
 from .audit import record_domain_event
 from .forms import (EmailCodeForm, LoginForm, ResetConfirmForm,
                     ResetRequestForm, StaffRegistrationForm,
@@ -143,7 +143,7 @@ def _check_code(user, purpose, code_str):
 
 
 def verify_email(request):
-    """C03: подтверждение email кодом. Контекст — из сессии, не из формы."""
+    """подтверждение email кодом. Контекст — из сессии, не из формы."""
     user_id = request.session.get("pending_verify_user_id")
     if not user_id:
         return redirect("auth:login")
@@ -165,6 +165,25 @@ def verify_email(request):
                     user.role in (User.Role.CURATOR, User.Role.BUDDY)
                     and not user.is_approved
                 ):
+                    # команда узнаёт, что пора одобрить сотрудника.
+                    # Сбой письма не мешает пользователю — фиксируем в журнале.
+                    result = send_approval_request(user)
+                    record_domain_event(
+                        operation="auth.approval_requested",
+                        object_type="user",
+                        object_id=user.pk,
+                        actor_id=user.pk,
+                        result=(
+                            "success"
+                            if result is MailResult.ACCEPTED
+                            else "denied"
+                        ),
+                        reason_code=(
+                            "" if result is MailResult.ACCEPTED
+                            else f"mail_{result.value}"
+                        ),
+                        request_id=getattr(request, "event_id", None),
+                    )
                     request.session["pending_approval_user_id"] = user.pk
                     return redirect("auth:pending")
 
