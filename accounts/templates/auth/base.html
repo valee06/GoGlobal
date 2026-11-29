@@ -27,10 +27,10 @@
   </a>
 
     <header class="site-header">
-        <a
-            class="brand"
-            href="{% url 'welcome' %}?lang={{ ui_language|urlencode }}"
-        >
+      <a
+        class="brand"
+        href="{% if user.is_authenticated %}{% url 'home' %}{% else %}{% url 'welcome' %}?lang={{ ui_language|urlencode }}{% endif %}"
+      >
             <img
                 class="brand-logo"
                 src="{% static 'accounts/images/logo.png' %}"
