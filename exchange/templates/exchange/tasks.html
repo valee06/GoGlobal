@@ -27,6 +27,14 @@
         <dt>Текущий этап</dt>
         <dd>{{ participation.get_current_stage_display }}</dd>
       </div>
+      {% for row in progress %}
+        <div>
+          <dt>Прогресс — {{ row.label }}</dt>
+          <dd>
+            {{ row.percent }}% (подтверждено {{ row.confirmed }} из {{ row.total }}){% if row.awaiting %}, на проверке: {{ row.awaiting }}{% endif %}{% if row.overdue %}, просрочено: {{ row.overdue }}{% endif %}
+          </dd>
+        </div>
+      {% endfor %}
     </dl>
 
     {% if not tasks %}

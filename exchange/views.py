@@ -7,9 +7,10 @@ from accounts.models import StudentProfile, User
 
 from . import services
 from .forms import (AssignBuddyForm, ChecklistItemForm, ParticipationForm,
-                    RouteForm, TaskAssignForm, TaskDeadlineForm, UniversityForm)
+                    RouteForm, TaskAssignForm, TaskDeadlineForm,
+                    TaskReviewForm, TaskSubmitForm, UniversityForm)
 from .models import (BuddyAssignment, ChecklistItem, ExchangeParticipation,
-                     ExchangeRoute, PersonalTask, University)
+                     ExchangeRoute, PersonalTask, TaskStatus, University)
 from .permissions import (can_assign_item, can_edit_participation,
                           can_view_task, is_responsible_for_task)
 
@@ -564,6 +565,12 @@ def route_archive_confirm(request, pk):
 
 # Персональные задачи
 
+def _progress_rows(p, stages):
+    """строки прогресса для шаблона по выбранным этапам."""
+    stats = services.stage_progress(p)
+    return [{"label": Stage(s).label, **stats[s]} for s in stages]
+
+
 @login_required
 def my_task_list(request):
     """студент смотрит задачи своего активного участия."""
@@ -576,8 +583,11 @@ def my_task_list(request):
         tasks = services.tasks_for_participation(request.user, p)
     except services.PermissionDenied_:
         return _forbidden(request)
-    return render(request, "exchange/tasks.html",
-                  {"participation": p, "tasks": tasks})
+    return render(request, "exchange/tasks.html", {
+        "participation": p, "tasks": tasks,
+        # студент видит прогресс только текущего этапа
+        "progress": _progress_rows(p, [p.current_stage]),
+    })
 
 
 @login_required
@@ -592,21 +602,38 @@ def participation_task_list(request, pk):
     can_assign = any(
         can_assign_item(request.user, p, item)
         for item in p.route.checklist_items.filter(is_archived=False))
+    # куратор видит статистику всех этапов, buddy — только текущего
+    stages = (Stage.values if request.user.pk == p.curator_id
+              else [p.current_stage])
     return render(request, "exchange/tasks.html", {
         "participation": p, "tasks": tasks, "can_assign": can_assign,
+        "progress": _progress_rows(p, stages),
     })
 
 
 @login_required
 def task_detail(request, pk):
-    """FR-02: карточка задачи. Связанная инструкция появится в блоке знаний."""
+    """карточка задачи. Связанная инструкция появится в блоке знаний."""
     task = get_object_or_404(
         PersonalTask.objects.select_related("item", "participation"), pk=pk)
     if not can_view_task(request.user, task):
         return _forbidden(request)
+    p = task.participation
+    can_submit = (
+        request.user.pk == p.student_id
+        and not task.is_archived and not p.is_completed
+        and task.item.stage == p.current_stage
+        and task.status in (TaskStatus.PENDING, TaskStatus.NEEDS_REVISION)
+    )
+    can_review = (task.status == TaskStatus.AWAITING_CONFIRMATION
+                  and is_responsible_for_task(request.user, task))
     return render(request, "exchange/task_detail.html", {
         "task": task,
         "can_edit": is_responsible_for_task(request.user, task),
+        "can_submit": can_submit,
+        "can_review": can_review,
+        "submit_form": TaskSubmitForm(),
+        "review_form": TaskReviewForm(),
     })
 
 
@@ -673,4 +700,48 @@ def task_deadline_edit(request, pk):
     return render(request, "auth/form.html", {
         "heading": f"Срок задачи — {task.item.title}",
         "form": form, "button": "Сохранить",
+    })
+
+
+@require_POST
+@login_required
+def task_submit(request, pk):
+    """отметка выполнения / повторная подача. Только POST."""
+    task = get_object_or_404(PersonalTask, pk=pk)
+    form = TaskSubmitForm(request.POST)
+    if form.is_valid():
+        try:
+            services.submit_task(
+                request.user, task, form.cleaned_data["comment"])
+        except (services.PermissionDenied_, ValueError) as e:
+            return _forbidden(request, str(e))
+    return redirect("exchange:task_detail", pk=task.pk)
+
+
+@require_POST
+@login_required
+def task_review(request, pk):
+    """подтверждение или возврат на доработку. Только POST."""
+    task = get_object_or_404(PersonalTask, pk=pk)
+    form = TaskReviewForm(request.POST)
+    if form.is_valid():
+        try:
+            services.review_task(
+                request.user, task,
+                approve=form.cleaned_data["decision"] == "confirm",
+                comment=form.cleaned_data["comment"])
+        except (services.PermissionDenied_, ValueError) as e:
+            return _forbidden(request, str(e))
+        return redirect("exchange:task_detail", pk=task.pk)
+    # форма невалидна — показать карточку с ошибкой;
+    # права для рендера те же, что у task_detail
+    if not can_view_task(request.user, task):
+        return _forbidden(request)
+    return render(request, "exchange/task_detail.html", {
+        "task": task,
+        "can_edit": is_responsible_for_task(request.user, task),
+        "can_submit": False,
+        "can_review": True,
+        "submit_form": TaskSubmitForm(),
+        "review_form": form,
     })

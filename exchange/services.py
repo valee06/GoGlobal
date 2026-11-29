@@ -10,7 +10,7 @@ from .models import (
 from .permissions import (can_assign_item, can_edit_participation,
                           can_view_participation, is_active_buddy,
                           is_responsible_for_task)
-
+from .reminders import recalculate_reminders
 
 class PermissionDenied_(Exception):
     pass
@@ -23,11 +23,21 @@ def advance_stage(user, participation):
     if participation.current_stage >= Stage.RETURN:
         raise ValueError("Участие уже на последнем этапе")
     with transaction.atomic():
+        previous_stage = participation.current_stage
         participation.current_stage += 1
         participation.save(update_fields=["current_stage"])
-        # TODO (карточка задач): заархивировать задачи прежнего этапа (FR-33)
+        # задачи прежнего этапа архивируются, но остаются в статистике своего этапа
+        archived_ids = list(
+            participation.tasks
+            .filter(is_archived=False, item__stage=previous_stage)
+            .values_list("id", flat=True))
+        if archived_ids:
+            PersonalTask.objects.filter(id__in=archived_ids).update(
+                is_archived=True, updated_at=timezone.now())
+    # напоминания архивных задач больше не нужны
+    for task_id in archived_ids:
+        recalculate_reminders(task_id)
     return participation
-
 
 def complete_exchange(user, participation):
     """Завершение обмена. обезличивание — отдельная карточка."""
@@ -117,6 +127,8 @@ def assign_task(user, participation, item, due_at=None):
             operation="task.assign", object_type="task",
             result="success", actor_id=user.id, object_id=task.pk,
         )
+    # пересчёт после фиксации транзакции; сбой планировщика не откатывает назначение
+    recalculate_reminders(task.pk)
     return task, True
 
 
@@ -142,6 +154,9 @@ def set_task_deadline(user, task, due_at):
             operation="deadline.change", object_type="task",
             result="success", actor_id=user.id, object_id=task.pk,
         )
+    # расписание напоминаний зависит от срока — пересчитать;
+    # сбой планировщика не откатывает срок
+    recalculate_reminders(task.pk)
     # уведомление — строго после сохранения; сбой почты не откатывает срок, а отражается в аудите
     try:
         result = send_deadline_changed(task)
@@ -195,3 +210,105 @@ def change_route(user, participation, new_route):
             item__route=new_route).update(
                 is_archived=True, updated_at=timezone.now())
     return participation
+
+
+def submit_task(user, task, comment=""):
+    """студент отмечает свою задачу выполненной
+    (pending/needs_revision -> awaiting_confirmation).
+
+    Подаётся только собственная неархивная задача текущего этапа.
+    Повторная подача очищает прежнее решение проверяющего
+    (reviewed_by, reviewed_at, review_comment). Просроченная подача
+    допустима и не равна подтверждению.
+    """
+    if user.pk != task.participation.student_id:
+        raise PermissionDenied_(
+            "Отметить выполнение может только студент, "
+            "которому назначена задача")
+    with transaction.atomic():
+        task = (PersonalTask.objects.select_for_update()
+                .select_related("item", "participation").get(pk=task.pk))
+        participation = task.participation
+        if (task.is_archived or participation.is_completed
+                or task.item.stage != participation.current_stage):
+            raise ValueError("Задача недоступна для подачи")
+        if task.status not in (TaskStatus.PENDING, TaskStatus.NEEDS_REVISION):
+            raise ValueError("Задача уже отправлена на проверку или подтверждена")
+        task.status = TaskStatus.AWAITING_CONFIRMATION
+        task.submission_comment = (comment or "").strip()
+        task.submitted_at = timezone.now()
+        # повторная подача: прежнее решение полностью очищается
+        task.reviewed_by = None
+        task.reviewed_at = None
+        task.review_comment = ""
+        task.save(update_fields=[
+            "status", "submission_comment", "submitted_at",
+            "reviewed_by", "reviewed_at", "review_comment", "updated_at"])
+    return task
+
+
+def review_task(user, task, approve, comment=""):
+    """решение ответственного по задаче на проверке.
+
+    approve=True -> confirmed; approve=False -> needs_revision, комментарий
+    обязателен (непустой после удаления пробелов). Право проверяется один
+    раз в единой точке, по актуальным данным внутри транзакции: куратор —
+    для задач preparation/return, действующий buddy — для stay. Повторная
+    команда не создаёт второе решение: статус уже не awaiting_confirmation.
+    """
+    comment = (comment or "").strip()
+    if not approve and not comment:
+        raise ValueError("Укажите причину возврата на доработку")
+    with transaction.atomic():
+        task = (PersonalTask.objects.select_for_update()
+                .select_related("item", "participation").get(pk=task.pk))
+        if not is_responsible_for_task(user, task):
+            raise PermissionDenied_(
+                "Проверить задачу может только ответственный за её этап "
+                "(куратор — preparation/return, действующий buddy — stay)")
+        if task.status != TaskStatus.AWAITING_CONFIRMATION:
+            raise ValueError("Задача не ожидает проверки")
+        task.status = (TaskStatus.CONFIRMED if approve
+                       else TaskStatus.NEEDS_REVISION)
+        task.reviewed_by = user
+        task.reviewed_at = timezone.now()
+        task.review_comment = comment
+        task.save(update_fields=[
+            "status", "reviewed_by", "reviewed_at", "review_comment",
+            "updated_at"])
+        record_domain_event(
+            operation="task.check", object_type="task",
+            result="success", actor_id=user.id, object_id=task.pk,
+        )
+    # подтверждение прекращает напоминания, возврат пересчитывает расписание;
+    # сбой планировщика не откатывает решение
+    recalculate_reminders(task.pk)
+    return task
+
+
+def stage_progress(participation):
+    """прогресс по этапам — confirmed этапа / все задачи этапа x 100.
+
+    Архивные задачи учитываются в статистике своего этапа. Отдельно
+    считаются задачи на проверке и просроченные. Пустой этап даёт 0%
+    без деления на ноль. Возвращает {stage: {...}} для всех этапов.
+    """
+    stats = {
+        stage: {"total": 0, "confirmed": 0, "awaiting": 0,
+                "overdue": 0, "percent": 0}
+        for stage in Stage.values
+    }
+    now = timezone.now()
+    for task in participation.tasks.select_related("item"):
+        row = stats[task.item.stage]
+        row["total"] += 1
+        if task.status == TaskStatus.CONFIRMED:
+            row["confirmed"] += 1
+        elif task.status == TaskStatus.AWAITING_CONFIRMATION:
+            row["awaiting"] += 1
+        if task.is_overdue(now):
+            row["overdue"] += 1
+    for row in stats.values():
+        if row["total"]:
+            row["percent"] = round(row["confirmed"] / row["total"] * 100)
+    return stats

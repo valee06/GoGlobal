@@ -316,3 +316,30 @@ class TaskDeadlineForm(forms.Form):
             attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
         help_text="Оставьте пустым, чтобы убрать срок (напоминания отменятся).",
     )
+
+
+class TaskSubmitForm(forms.Form):
+    """отметка выполнения / повторная подача задачи."""
+    comment = forms.CharField(
+        required=False, label="Комментарий (необязательно)",
+        widget=forms.Textarea(attrs={"rows": 3}))
+
+
+class TaskReviewForm(forms.Form):
+    """решение ответственного по задаче на проверке."""
+    DECISIONS = (("confirm", "Подтвердить"),
+                 ("revise", "Вернуть на доработку"))
+    decision = forms.ChoiceField(
+        choices=DECISIONS, label="Решение", widget=forms.RadioSelect)
+    comment = forms.CharField(
+        required=False, label="Комментарий",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="При возврате на доработку укажите причину.")
+
+    def clean(self):
+        cleaned = super().clean()
+        if (cleaned.get("decision") == "revise"
+                and not (cleaned.get("comment") or "").strip()):
+            self.add_error(
+                "comment", "Укажите причину возврата на доработку")
+        return cleaned

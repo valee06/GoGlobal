@@ -101,7 +101,8 @@ from accounts.models import AuditEvent
 from .models import ChecklistItem, PersonalTask, TaskStatus
 from .permissions import can_view_task
 from .services import (PermissionDenied_, advance_stage, assign_task,
-                       set_task_deadline)
+                       review_task, set_task_deadline, stage_progress,
+                       submit_task, tasks_for_participation)
 
 
 class PersonalTaskTests(TestCase):
@@ -547,3 +548,278 @@ class UnconfirmedStudentVisibilityTests(TestCase):
         response = self.client.get(
             f"/exchange/students/{self.unconfirmed.pk}/participation/create/")
         self.assertEqual(response.status_code, 403)
+
+
+class TaskTransitionTests(TestCase):
+    """подача, подтверждение, возврат на доработку."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.item1 = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.PREPARATION, title="Паспорт", display_order=1)
+        self.item_stage2 = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.STAY, title="Регистрация", display_order=1)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.other_student = user("s2@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+        self.future = timezone.now() + timedelta(days=7)
+
+    def _move_to_stay(self):
+        advance_stage(self.curator, self.p)
+        self.p.refresh_from_db()
+        assign_buddy(self.curator, self.p, self.buddy)
+
+    # подача 
+
+    def test_submit_pending_marks_awaiting_confirmation(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        submit_task(self.student, task, "готово")
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.AWAITING_CONFIRMATION)
+        self.assertIsNotNone(task.submitted_at)
+        self.assertEqual(task.submission_comment, "готово")
+        self.assertIsNone(task.reviewed_by)
+
+    def test_resubmit_clears_previous_review(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        task.status = TaskStatus.NEEDS_REVISION
+        task.reviewed_by = self.curator
+        task.reviewed_at = timezone.now()
+        task.review_comment = "исправить дату"
+        task.save()
+        submit_task(self.student, task)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.AWAITING_CONFIRMATION)
+        self.assertIsNone(task.reviewed_by)
+        self.assertIsNone(task.reviewed_at)
+        self.assertEqual(task.review_comment, "")
+
+    def test_submit_rejects_awaiting_or_confirmed(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        submit_task(self.student, task)
+        with self.assertRaises(ValueError):
+            submit_task(self.student, task)  # повтор из awaiting
+        task.refresh_from_db()
+        task.status = TaskStatus.CONFIRMED
+        task.save()
+        with self.assertRaises(ValueError):
+            submit_task(self.student, task)  # из confirmed
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.CONFIRMED)
+
+    def test_submit_rejects_foreign_student(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        with self.assertRaises(PermissionDenied_):
+            submit_task(self.other_student, task)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.PENDING)
+
+    def test_submit_allows_overdue_pending(self):
+        past = timezone.now() - timedelta(days=1)
+        task, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        PersonalTask.objects.filter(pk=task.pk).update(due_at=past)
+        task.refresh_from_db()
+        self.assertTrue(task.is_overdue())
+        submit_task(self.student, task)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.AWAITING_CONFIRMATION)
+
+    def test_submit_rejects_archived_or_wrong_stage(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        PersonalTask.objects.filter(pk=task.pk).update(is_archived=True)
+        task.refresh_from_db()
+        with self.assertRaises(ValueError):
+            submit_task(self.student, task)
+
+    # проверка
+
+    def _stay_task_on_review(self):
+        """Задача этапа stay в awaiting_confirmation, buddy назначен."""
+        self._move_to_stay()
+        task, _ = assign_task(self.buddy, self.p, self.item_stage2)
+        submit_task(self.student, task)
+        return PersonalTask.objects.get(pk=task.pk)
+
+    def test_buddy_confirms_stay_task(self):
+        task = self._stay_task_on_review()
+        review_task(self.buddy, task, approve=True)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.CONFIRMED)
+        self.assertEqual(task.reviewed_by, self.buddy)
+        self.assertIsNotNone(task.reviewed_at)
+
+    def test_repeat_review_does_not_overwrite(self):
+        task = self._stay_task_on_review()
+        review_task(self.buddy, task, approve=True)
+        first_at = PersonalTask.objects.get(pk=task.pk).reviewed_at
+        with self.assertRaises(ValueError):
+            review_task(self.buddy, task, approve=False, comment="ещё раз")
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.CONFIRMED)
+        self.assertEqual(task.reviewed_at, first_at)
+        self.assertEqual(task.review_comment, "")
+
+    def test_curator_cannot_review_stay_task(self):
+        task = self._stay_task_on_review()
+        with self.assertRaises(PermissionDenied_):
+            review_task(self.curator, task, approve=True)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.AWAITING_CONFIRMATION)
+
+    def test_buddy_cannot_review_preparation_task(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        submit_task(self.student, task)
+        with self.assertRaises(PermissionDenied_):
+            review_task(self.buddy, task, approve=True)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.AWAITING_CONFIRMATION)
+
+    def test_revise_requires_reason(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        submit_task(self.student, task)
+        for bad in ("", "   "):
+            with self.assertRaises(ValueError):
+                review_task(self.curator, task, approve=False, comment=bad)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.AWAITING_CONFIRMATION)
+        self.assertIsNone(task.reviewed_by)
+
+    def test_revise_saves_reason(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        submit_task(self.student, task)
+        review_task(self.curator, task, approve=False,
+                    comment="  Исправить дату  ")
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.NEEDS_REVISION)
+        self.assertEqual(task.review_comment, "Исправить дату")
+        self.assertEqual(task.reviewed_by, self.curator)
+        self.assertIsNotNone(task.reviewed_at)
+
+    def test_review_writes_audit_event(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        submit_task(self.student, task)
+        review_task(self.curator, task, approve=True)
+        self.assertEqual(
+            AuditEvent.objects.filter(
+                operation="task.check", object_id=str(task.pk)).count(), 1)
+
+    def test_review_recalculates_reminders(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        submit_task(self.student, task)
+        with patch("exchange.services.recalculate_reminders") as recalc:
+            review_task(self.curator, task, approve=True)
+        recalc.assert_called_once_with(task.pk)
+
+    # сквозной сценарий через веб
+
+    def test_web_submit_and_review_roundtrip(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        self.client.force_login(self.student)
+        response = self.client.post(f"/exchange/tasks/{task.pk}/submit/",
+                                    {"comment": "готово"})
+        self.assertEqual(response.status_code, 302)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.AWAITING_CONFIRMATION)
+        self.client.force_login(self.curator)
+        response = self.client.post(f"/exchange/tasks/{task.pk}/review/",
+                                    {"decision": "confirm", "comment": ""})
+        self.assertEqual(response.status_code, 302)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.CONFIRMED)
+        self.assertEqual(task.reviewed_by, self.curator)
+
+    def test_web_revise_without_reason_shows_form_error(self):
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        submit_task(self.student, task)
+        self.client.force_login(self.curator)
+        response = self.client.post(f"/exchange/tasks/{task.pk}/review/",
+                                    {"decision": "revise", "comment": "  "})
+        self.assertEqual(response.status_code, 200)  # форма с ошибкой
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.AWAITING_CONFIRMATION)
+
+
+class StageProgressTests(TestCase):
+    """прогресс по этапам, архив прежнего этапа в статистике."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.prep_items = [
+            ChecklistItem.objects.create(
+                route=self.route, stage=Stage.PREPARATION,
+                title=f"П{i}", display_order=i)
+            for i in range(1, 6)]
+        self.stay_items = [
+            ChecklistItem.objects.create(
+                route=self.route, stage=Stage.STAY,
+                title=f"С{i}", display_order=i)
+            for i in range(1, 5)]
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+
+    def _confirm(self, task):
+        submit_task(self.student, task)
+        review_task(self.curator, PersonalTask.objects.get(pk=task.pk),
+                    approve=True)
+
+    def test_progress_per_stage(self):
+        for item in self.prep_items:
+            assign_task(self.curator, self.p, item)
+        prep_tasks = list(PersonalTask.objects.order_by("id"))
+        self._confirm(prep_tasks[0])
+        self._confirm(prep_tasks[1])
+        stats = stage_progress(self.p)
+        self.assertEqual(stats[Stage.PREPARATION]["percent"], 40)   # 2 из 5
+        self.assertEqual(stats[Stage.PREPARATION]["confirmed"], 2)
+        self.assertEqual(stats[Stage.STAY]["percent"], 0)
+        self.assertEqual(stats[Stage.STAY]["total"], 0)             # не назначены
+
+    def test_progress_empty_stage_zero(self):
+        stats = stage_progress(self.p)
+        for stage in Stage.values:
+            self.assertEqual(stats[stage]["percent"], 0)
+            self.assertEqual(stats[stage]["total"], 0)
+
+    def test_awaiting_and_overdue_counted_separately(self):
+        t1, _ = assign_task(self.curator, self.p, self.prep_items[0])
+        t2, _ = assign_task(self.curator, self.p, self.prep_items[1],
+                            timezone.now() + timedelta(days=3))
+        submit_task(self.student, t1)          # на проверке
+        PersonalTask.objects.filter(pk=t2.pk).update(
+            due_at=timezone.now() - timedelta(hours=1))  # просрочена
+        stats = stage_progress(self.p)
+        row = stats[Stage.PREPARATION]
+        self.assertEqual(row["confirmed"], 0)  # отметка студента не даёт confirmed
+        self.assertEqual(row["awaiting"], 1)
+        self.assertEqual(row["overdue"], 1)
+
+    def test_advance_stage_archives_previous_and_keeps_stats(self):
+        for item in self.prep_items:
+            assign_task(self.curator, self.p, item)
+        prep_tasks = list(PersonalTask.objects.order_by("id"))
+        self._confirm(prep_tasks[0])
+        self._confirm(prep_tasks[1])
+        advance_stage(self.curator, self.p)
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.current_stage, Stage.STAY)
+        # задачи preparation заархивированы
+        self.assertEqual(
+            PersonalTask.objects.filter(
+                item__stage=Stage.PREPARATION, is_archived=True).count(), 5)
+        # их статистика сохранена
+        self.assertEqual(stage_progress(self.p)[Stage.PREPARATION]["percent"], 40)
+        # студенту показываются только задачи stay (пока пусто)
+        self.assertEqual(
+            list(tasks_for_participation(self.student, self.p)), [])

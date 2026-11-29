@@ -35,7 +35,59 @@
       <dt>Назначил</dt>
       <dd>{{ task.assigned_by.full_name|default:task.assigned_by.email }}</dd>
     </div>
-  </dl>
+    {% if task.submitted_at %}
+      <div>
+        <dt>Отправлено на проверку</dt>
+        <dd>{{ task.submitted_at|date:"d.m.Y H:i" }}</dd>
+      </div>
+      {% if task.submission_comment %}
+        <div>
+          <dt>Комментарий студента</dt>
+          <dd>{{ task.submission_comment }}</dd>
+        </div>
+      {% endif %}
+    {% endif %}
+    {% if task.reviewed_at %}
+      <div>
+        <dt>Проверил</dt>
+        <dd>{{ task.reviewed_by.full_name|default:task.reviewed_by.email }}</dd>
+      </div>
+      <div>
+        <dt>Дата проверки</dt>
+        <dd>{{ task.reviewed_at|date:"d.m.Y H:i" }}</dd>
+      </div>
+      {% if task.review_comment %}
+        <div>
+          <dt>Комментарий проверяющего</dt>
+          <dd>{{ task.review_comment }}</dd>
+        </div>
+      {% endif %}
+    {% endif %}
+</dl>
+
+{% if can_submit %}
+  <form method="post" action="{% url 'exchange:task_submit' task.pk %}">
+    {% csrf_token %}
+    {{ submit_form.as_p }}
+    <button type="submit" class="secondary-button">
+      {% if task.status == "needs_revision" %}
+        Подать повторно
+      {% else %}
+        Отметить выполненной
+      {% endif %}
+    </button>
+  </form>
+{% endif %}
+
+{% if can_review %}
+  <form method="post" action="{% url 'exchange:task_review' task.pk %}">
+    {% csrf_token %}
+    {{ review_form.as_p }}
+    <button type="submit" class="secondary-button">
+      Сохранить решение
+    </button>
+  </form>
+{% endif %}
 
   {% if can_edit %}
     <a

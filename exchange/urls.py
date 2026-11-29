@@ -60,4 +60,6 @@ urlpatterns = [
     path("participations/<int:participation_pk>/tasks/assign/", views.task_assign, name="task_assign"),
     path("tasks/<int:pk>/", views.task_detail, name="task_detail"),
     path("tasks/<int:pk>/deadline/", views.task_deadline_edit, name="task_deadline"),
+    path("tasks/<int:pk>/submit/", views.task_submit, name="task_submit"),
+    path("tasks/<int:pk>/review/", views.task_review, name="task_review"),
 ]
