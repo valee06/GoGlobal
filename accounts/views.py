@@ -122,7 +122,10 @@ def register_student(request):
                 consent_version=settings.CONSENT_VERSION,
                 consented_at=timezone.now(),
             )
-            StudentProfile.objects.get_or_create(user=user)
+            StudentProfile.objects.get_or_create(
+                user=user,
+                defaults={"curator": form.invitation.curator},
+            )
             try:
                 _start_verification(request, user)
             except MailSendError:

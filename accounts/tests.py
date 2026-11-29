@@ -245,6 +245,18 @@ class StudentRegistrationTests(TestCase):
         })
         self.assertFalse(User.objects.filter(email="s@example.com").exists())
 
+    def test_student_is_linked_to_invitation_curator(self):
+        curator = make_curator()
+        make_invitation(curator)
+        self.client.post("/auth/register/student/", {
+            "invitation_code": "TESTCODE1",
+            "email": "s@example.com",
+            "password": "Password1!",
+            "consent_personal_data": "on",
+        })
+        user = User.objects.get(email="s@example.com")
+        self.assertEqual(user.student_profile.curator, curator)
+
 
 class EmailVerificationTests(TestCase):
 
