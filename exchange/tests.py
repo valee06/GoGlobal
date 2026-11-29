@@ -79,6 +79,8 @@ class AccessTests(TestCase):
         buddy = user("b@ex.com", User.Role.BUDDY)
         self.client.force_login(self.curator)
 
+        self.student.email_verified = True  # почта подтверждена - иначе участие запрещено
+        self.student.save(update_fields=["email_verified"])
         StudentProfile.objects.create(user=self.student, curator=self.curator)
         self.client.post(
             f"/exchange/students/{self.student.id}/participation/create/",
@@ -520,3 +522,28 @@ class TaskReactivationTests(TestCase):
         response = self.client.get("/exchange/tasks/")
         titles = [t.item.title for t in response.context["tasks"]]
         self.assertEqual(titles, ["Паспорт"])
+
+
+class UnconfirmedStudentVisibilityTests(TestCase):
+    """Студенты без подтверждённой почты не показываются куратору."""
+
+    def setUp(self):
+        self.curator = user("curator@ex.com", User.Role.CURATOR)
+        self.confirmed = user("confirmed@ex.com", User.Role.STUDENT)
+        self.confirmed.email_verified = True
+        self.confirmed.save(update_fields=["email_verified"])
+        self.unconfirmed = user("unconfirmed@ex.com", User.Role.STUDENT)
+        StudentProfile.objects.create(user=self.confirmed, curator=self.curator)
+        StudentProfile.objects.create(user=self.unconfirmed, curator=self.curator)
+
+    def test_list_shows_only_confirmed_students(self):
+        self.client.force_login(self.curator)
+        response = self.client.get("/exchange/students/")
+        emails = [p.user.email for p in response.context["profiles"]]
+        self.assertEqual(emails, ["confirmed@ex.com"])
+
+    def test_participation_create_forbidden_for_unconfirmed(self):
+        self.client.force_login(self.curator)
+        response = self.client.get(
+            f"/exchange/students/{self.unconfirmed.pk}/participation/create/")
+        self.assertEqual(response.status_code, 403)

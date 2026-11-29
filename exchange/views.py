@@ -289,6 +289,8 @@ def student_list(request):
 
     profiles = (
         request.user.students
+        # в списке закреплённых студент без подтверждённой почты не отображается
+        .filter(user__email_verified=True)
         .select_related("user")
         .prefetch_related(
             Prefetch(
@@ -314,6 +316,11 @@ def participation_create(request, student_id):
     # FR-29: участие создаётся только для СВОЕГО студента
     if profile.curator_id != request.user.id:
         return _forbidden(request, "Этот студент закреплён за другим куратором.")
+    if not student.email_verified:
+        return _forbidden(
+            request,
+            "Студент ещё не подтвердил почту — "
+            "участие можно будет создать после подтверждения.")
     if request.method == "POST":
         form = ParticipationForm(request.POST)
         if form.is_valid():
