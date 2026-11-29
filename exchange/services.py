@@ -5,7 +5,7 @@ from accounts.audit import record_domain_event
 from accounts.emails import MailResult, send_deadline_changed
 from accounts.models import User
 from .models import (
-    BuddyAssignment, ExchangeParticipation, PersonalTask, Stage,
+    BuddyAssignment, ExchangeParticipation, PersonalTask, Stage, TaskStatus,
 )
 from .permissions import (can_assign_item, can_edit_participation,
                           can_view_participation, is_active_buddy,
@@ -91,18 +91,33 @@ def assign_task(user, participation, item, due_at=None):
         # между проверками и сохранением
         participation = (ExchangeParticipation.objects
                          .select_for_update().get(pk=participation.pk))
-        task, created = PersonalTask.objects.get_or_create(
-            participation=participation, item=item,
-            defaults={"assigned_by": user, "due_at": due_at},
+        task = PersonalTask.objects.filter(
+            participation=participation, item=item).first()
+        if task is not None and not task.is_archived:
+            return task, False  # идемпотентность: повтор ничего не меняет
+        if task is None:
+            task = PersonalTask.objects.create(
+                participation=participation, item=item,
+                assigned_by=user, due_at=due_at)
+        else:
+            # реактивация: задача была заархивирована (смена маршрута/этапа)
+            # возвращаем её как новую: pending, чистые поля подачи/проверки
+            task.is_archived = False
+            task.status = TaskStatus.PENDING
+            task.assigned_by = user
+            task.due_at = due_at
+            task.submission_comment = ""
+            task.submitted_at = None
+            task.reviewed_by = None
+            task.reviewed_at = None
+            task.review_comment = ""
+            task.save()
+        # контракт для планировщика напоминаний
+        record_domain_event(
+            operation="task.assign", object_type="task",
+            result="success", actor_id=user.id, object_id=task.pk,
         )
-        if created:
-            # контракт для планировщика напоминаний: на это событие
-            # планируется напоминание за 24 часа до due_at
-            record_domain_event(
-                operation="task.assign", object_type="task",
-                result="success", actor_id=user.id, object_id=task.pk,
-            )
-    return task, created
+    return task, True
 
 
 def set_task_deadline(user, task, due_at):

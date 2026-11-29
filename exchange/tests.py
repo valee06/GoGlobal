@@ -444,3 +444,79 @@ class RouteChangeTests(TestCase):
         # задача старого маршрута не удалена, а заархивирована
         task = PersonalTask.objects.get()
         self.assertTrue(task.is_archived)
+
+
+class TaskReactivationTests(TestCase):
+    """Возврат студента на прежний маршрут: задачи назначаются заново."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.u3 = University.objects.create(name="Вуз В")
+        self.route_a = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.route_b = ExchangeRoute.objects.create(
+            name="А—В", from_university=self.u1, to_university=self.u3)
+        self.item_a = ChecklistItem.objects.create(
+            route=self.route_a, stage=Stage.PREPARATION, title="Паспорт", display_order=1)
+        self.item_b = ChecklistItem.objects.create(
+            route=self.route_b, stage=Stage.PREPARATION, title="Страховка", display_order=1)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route_a)
+        self.future = timezone.now() + timedelta(days=7)
+
+    def _roundtrip(self):
+        """A -> B -> A: задача маршрута A оказывается в архиве."""
+        assign_task(self.curator, self.p, self.item_a, self.future)
+        change_route(self.curator, self.p, self.route_b)
+        self.p.refresh_from_db()
+        change_route(self.curator, self.p, self.route_a)
+        self.p.refresh_from_db()
+
+    def test_reassign_after_roundtrip_revives_archived_task(self):
+        self._roundtrip()
+        new_due = self.future + timedelta(days=10)
+        task, created = assign_task(self.curator, self.p, self.item_a, new_due)
+        self.assertTrue(created)              # это новое назначение, а не повтор
+        self.assertFalse(task.is_archived)
+        self.assertEqual(task.status, TaskStatus.PENDING)
+        self.assertEqual(task.due_at, new_due)  # срок из нового назначения
+        self.assertEqual(PersonalTask.objects.count(), 1)  # строка одна
+
+    def test_reactivation_clears_submission_and_review(self):
+        self._roundtrip()
+        task = PersonalTask.objects.get()
+        task.status = TaskStatus.NEEDS_REVISION
+        task.submission_comment = "старое решение"
+        task.submitted_at = timezone.now()
+        task.reviewed_by = self.curator
+        task.reviewed_at = timezone.now()
+        task.review_comment = "старая причина"
+        task.save()
+        task, _ = assign_task(self.curator, self.p, self.item_a)
+        self.assertEqual(task.status, TaskStatus.PENDING)
+        self.assertEqual(task.submission_comment, "")
+        self.assertIsNone(task.submitted_at)
+        self.assertIsNone(task.reviewed_by)
+        self.assertIsNone(task.reviewed_at)
+        self.assertEqual(task.review_comment, "")
+
+    def test_reactivation_writes_new_audit_event(self):
+        self._roundtrip()
+        assign_task(self.curator, self.p, self.item_a)
+        self.assertEqual(
+            AuditEvent.objects.filter(operation="task.assign").count(), 2)
+
+    def test_student_sees_revived_task(self):
+        self._roundtrip()
+        self.client.force_login(self.curator)
+        response = self.client.post(
+            f"/exchange/participations/{self.p.pk}/tasks/assign/",
+            {"items": [self.item_a.pk], "due_at": ""})
+        self.assertEqual(response.status_code, 302)
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/tasks/")
+        titles = [t.item.title for t in response.context["tasks"]]
+        self.assertEqual(titles, ["Паспорт"])
