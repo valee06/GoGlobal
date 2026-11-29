@@ -151,3 +151,32 @@ def tasks_for_participation(user, participation):
     if user.role in (User.Role.STUDENT, User.Role.BUDDY):
         qs = qs.filter(item__stage=participation.current_stage)
     return qs
+
+
+def change_route(user, participation, new_route):
+    """Смена маршрута участия.
+
+    Задачи привязаны к пунктам чек-листа КОНКРЕТНОГО маршрута, поэтому
+    при смене маршрута все неархивные задачи прежнего маршрута
+    архивируются: из списков они исчезают, история и статистика
+    сохраняются, напоминания по ним больше не планируются.
+    """
+    if not can_edit_participation(user, participation):
+        raise PermissionDenied_("Только закреплённый куратор меняет маршрут участия")
+    if new_route.is_archived:
+        raise ValueError("Маршрут в архиве")
+    with transaction.atomic():
+        # перечитываем из БД: вызывающий мог уже изменить объект в памяти,
+        # а нам нужно настоящее прежнее состояние
+        participation = (ExchangeParticipation.objects
+                         .select_for_update().get(pk=participation.pk))
+        if new_route.pk == participation.route_id:
+            return participation
+        participation.route = new_route
+        participation.save(update_fields=["route"])
+        # у задач этого участия пункты всегда прежнего маршрута —
+        # архивируем всё, что не относится к новому
+        participation.tasks.filter(is_archived=False).exclude(
+            item__route=new_route).update(
+                is_archived=True, updated_at=timezone.now())
+    return participation

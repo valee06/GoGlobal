@@ -338,7 +338,18 @@ def participation_edit(request, pk):
     if request.method == "POST":
         form = ParticipationForm(request.POST, instance=p)
         if form.is_valid():
-            form.save()
+            new_route = form.cleaned_data["route"]
+            new_stage = form.cleaned_data["current_stage"]
+            try:
+                # смена маршрута — через сервис: задачи прежнего
+                # маршрута архивируются атомарно вместе со сменой
+                services.change_route(request.user, p, new_route)
+                p.refresh_from_db()  # сервис работал со свежей копией из БД
+                if new_stage != p.current_stage:
+                    p.current_stage = new_stage
+                    p.save(update_fields=["current_stage"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
             return redirect("exchange:student_list")
     else:
         form = ParticipationForm(instance=p)
