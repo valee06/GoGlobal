@@ -315,11 +315,20 @@ class AssignBuddyForm(forms.Form):
 # Персональные задачи 
 
 class AwareDateTimeField(forms.DateTimeField):
-    """datetime-local отдаёт naive-время — локальное серверное."""
+    """datetime-local отдаёт naive-время.
+
+    Трактуем его в поясе display_tz (пояс вуза по этапу задачи);
+    без него — в серверном поясе.
+    """
+    def __init__(self, *args, display_tz=None, **kwargs):
+        self.display_tz = display_tz
+        super().__init__(*args, **kwargs)
+
     def clean(self, value):
         value = super().clean(value)
         if value is not None and timezone.is_naive(value):
-            value = timezone.make_aware(value)
+            value = timezone.make_aware(
+                value, self.display_tz or timezone.get_current_timezone())
         return value
 
 
@@ -339,10 +348,13 @@ class TaskAssignForm(forms.Form):
         help_text="Без срока напоминания по задаче не планируются.",
     )
 
-    def __init__(self, *args, items=None, **kwargs):
+    def __init__(self, *args, items=None, due_tz=None, **kwargs):
         super().__init__(*args, **kwargs)
         if items is not None:
             self.fields["items"].queryset = items
+        if due_tz is not None:
+            self.fields["due_at"].display_tz = due_tz
+            self.fields["due_at"].help_text += f" Время в поясе {due_tz.key}."
 
 
 class TaskDeadlineForm(forms.Form):
@@ -353,6 +365,12 @@ class TaskDeadlineForm(forms.Form):
             attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
         help_text="Оставьте пустым, чтобы убрать срок (напоминания отменятся).",
     )
+
+    def __init__(self, *args, due_tz=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if due_tz is not None:
+            self.fields["due_at"].display_tz = due_tz
+            self.fields["due_at"].help_text += f" Время в поясе {due_tz.key}."
 
 
 class TaskSubmitForm(forms.Form):

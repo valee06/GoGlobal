@@ -114,15 +114,24 @@ def send_approval_request(user) -> MailResult:
     return send_email(settings.TEAM_NOTIFICATIONS_EMAIL, subject, message)
 
 
-def send_deadline_changed(task) -> MailResult:
+def send_deadline_changed(task, display_tz=None) -> MailResult:
     """уведомление студенту о переносе срока задачи.
 
     Содержит уже сохранённый новый срок и ссылку на карточку задачи;
     доступ по ссылке всё равно проверяется сервером после входа.
+    Срок показывается в поясе display_tz (пояс вуза по этапу задачи)
+    с явной подписью пояса, чтобы время не читалось двусмысленно.
     """
     student = task.participation.student
-    due = (timezone.localtime(task.due_at).strftime("%d.%m.%Y %H:%M")
-           if task.due_at else None)
+    if task.due_at:
+        local_due = (timezone.localtime(task.due_at, display_tz)
+                     if display_tz is not None
+                     else timezone.localtime(task.due_at))
+        due = local_due.strftime("%d.%m.%Y %H:%M")
+        if display_tz is not None:
+            due += f" ({display_tz.key})"
+    else:
+        due = None
     url = f"{settings.SITE_URL}/exchange/tasks/{task.pk}/"
     if get_language() == "en":
         subject = f"GoGlobal: deadline changed for task #{task.pk}"

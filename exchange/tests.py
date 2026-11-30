@@ -237,8 +237,11 @@ class PersonalTaskTests(TestCase):
         letter = mail.outbox[0]
         self.assertEqual(letter.to, [self.student.email])
         self.assertIn("Паспорт", letter.subject)
-        # в письме уже новый срок и защищённая ссылка на карточку
-        self.assertIn(timezone.localtime(new_due).strftime("%d.%m.%Y %H:%M"), letter.body)
+        # в письме уже новый срок в поясе вуза этапа и защищённая ссылка
+        task_tz = task_zoneinfo(task)
+        expected = (timezone.localtime(new_due, task_tz).strftime("%d.%m.%Y %H:%M")
+                    + f" ({task_tz.key})")
+        self.assertIn(expected, letter.body)
         self.assertIn(f"/exchange/tasks/{task.pk}/", letter.body)
 
     def test_deadline_email_failure_keeps_saved_deadline(self):
@@ -1416,6 +1419,18 @@ class InstructionViewTests(TestCase):
         self.client.force_login(self.student)
         response = self.client.get("/exchange/instructions/")
         self.assertEqual(response.status_code, 302)  # curator_required → home
+    
+    def test_review_due_lists_only_stale_instructions(self):
+        """Страница перепроверки: просроченное видно, свежее — нет."""
+        self._published(
+            title="Старая",
+            verified_at=timezone.now() - timedelta(days=365))
+        self._published(title="Свежая")
+        self.client.force_login(self.curator)
+        response = self.client.get("/exchange/review-due/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Старая")
+        self.assertNotContains(response, "Свежая")
 
 
 class HelpRoutingServiceTests(TestCase):
@@ -1607,3 +1622,120 @@ class HelpPageViewTests(TestCase):
             f"/exchange/participations/{self.p.id}/help/")
         self.assertContains(response, "Резервный контакт")
         self.assertContains(response, self.curator.email)
+
+
+
+# Отображение сроков в поясе вуза этапа
+
+from zoneinfo import ZoneInfo
+
+from .timezones import stage_zoneinfo, task_zoneinfo
+
+
+class StageTimezoneTests(TestCase):
+    """Сроки показываются и вводятся в поясе вуза этапа задачи:
+    preparation/return — отправляющий вуз, stay — принимающий."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(
+            name="Вуз А", timezone="Europe/Moscow")      # UTC+3
+        self.u2 = University.objects.create(
+            name="Вуз Б", timezone="Asia/Shanghai")      # UTC+8
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.item_p = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.PREPARATION, title="П1",
+            display_order=1)
+        self.item_s = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.STAY, title="С1", display_order=1)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+        assign_buddy(self.curator, self.p, self.buddy)
+        # 20.12.2026 12:00 UTC = 15:00 в Москве = 20:00 в Шанхае
+        self.due_utc = timezone.datetime(
+            2026, 12, 20, 12, 0, tzinfo=ZoneInfo("UTC"))
+
+    def test_stage_zoneinfo_mapping(self):
+        self.assertEqual(stage_zoneinfo(self.route, Stage.PREPARATION).key,
+                         "Europe/Moscow")
+        self.assertEqual(stage_zoneinfo(self.route, Stage.STAY).key,
+                         "Asia/Shanghai")
+        self.assertEqual(stage_zoneinfo(self.route, Stage.RETURN).key,
+                         "Europe/Moscow")
+
+    def test_student_list_shows_from_university_tz_at_preparation(self):
+        task, _ = assign_task(self.curator, self.p, self.item_p,
+                              due_at=self.due_utc)
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/tasks/")
+        self.assertContains(response, "20.12.2026 15:00")
+        self.assertContains(response, "Europe/Moscow")
+
+    def test_student_list_switches_to_host_university_tz_at_stay(self):
+        change_stage(self.curator, self.p, Stage.STAY)
+        self.p.refresh_from_db()
+        task, _ = assign_task(self.buddy, self.p, self.item_s,
+                              due_at=self.due_utc)
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/tasks/")
+        self.assertContains(response, "20.12.2026 20:00")
+        self.assertContains(response, "Asia/Shanghai")
+
+    def test_curator_task_detail_uses_task_stage_tz(self):
+        """Куратор без middleware: пояс подставляется поэлементно."""
+        task, _ = assign_task(self.curator, self.p, self.item_p,
+                              due_at=self.due_utc)
+        self.client.force_login(self.curator)
+        response = self.client.get(f"/exchange/tasks/{task.pk}/")
+        self.assertContains(response, "20.12.2026 15:00")
+        self.assertContains(response, "Europe/Moscow")
+
+    def test_deadline_form_input_interpreted_in_stage_tz(self):
+        """Buddy вводит срок stay-задачи — это время принимающего вуза."""
+        change_stage(self.curator, self.p, Stage.STAY)
+        self.p.refresh_from_db()
+        task, _ = assign_task(self.buddy, self.p, self.item_s)
+        self.client.force_login(self.buddy)
+        response = self.client.post(
+            f"/exchange/tasks/{task.pk}/deadline/",
+            {"due_at": "2026-12-25T15:00"})
+        self.assertEqual(response.status_code, 302)
+        task.refresh_from_db()
+        # 15:00 в Шанхае = 07:00 UTC
+        self.assertEqual(
+            task.due_at,
+            timezone.datetime(2026, 12, 25, 7, 0, tzinfo=ZoneInfo("UTC")))
+
+    def test_deadline_form_initial_rendered_in_stage_tz(self):
+        task, _ = assign_task(self.curator, self.p, self.item_p,
+                              due_at=self.due_utc)
+        self.client.force_login(self.curator)
+        response = self.client.get(f"/exchange/tasks/{task.pk}/deadline/")
+        # куратор видит в поле московское время, а не UTC
+        self.assertContains(response, 'value="2026-12-20T15:00"')
+        self.assertContains(response, "Europe/Moscow")
+
+    def test_assign_form_uses_current_stage_tz(self):
+        """Назначение stay-задачи buddy: срок трактуется по вузу пребывания."""
+        change_stage(self.curator, self.p, Stage.STAY)
+        self.p.refresh_from_db()
+        self.client.force_login(self.buddy)
+        response = self.client.post(
+            f"/exchange/participations/{self.p.id}/tasks/assign/",
+            {"items": [self.item_s.pk], "due_at": "2026-12-25T15:00"})
+        self.assertEqual(response.status_code, 302)
+        task = PersonalTask.objects.get(participation=self.p,
+                                        item=self.item_s)
+        self.assertEqual(
+            task.due_at,
+            timezone.datetime(2026, 12, 25, 7, 0, tzinfo=ZoneInfo("UTC")))
+
+    def test_deadline_email_shows_stage_tz_with_label(self):
+        task, _ = assign_task(self.curator, self.p, self.item_p)
+        set_task_deadline(self.curator, task, self.due_utc)
+        body = mail.outbox[-1].body
+        self.assertIn("20.12.2026 15:00", body)
+        self.assertIn("Europe/Moscow", body)

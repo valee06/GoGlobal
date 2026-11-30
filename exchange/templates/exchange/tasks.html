@@ -1,4 +1,5 @@
 {% extends "auth/base.html" %}
+{% load tz %}
 
 {% block title %}Задачи — GoGlobal{% endblock %}
 
@@ -63,7 +64,7 @@
               <dt>Срок</dt>
               <dd>
                 {% if task.due_at %}
-                  {{ task.due_at|date:"d.m.Y H:i" }}
+                  {{ task.due_at|timezone:task.display_tz|date:"d.m.Y H:i" }} ({{ task.display_tz }})
                 {% else %}
                   Не задан
                 {% endif %}

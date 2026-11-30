@@ -1,4 +1,5 @@
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import curator_required
@@ -12,9 +13,10 @@ from .forms import (AssignBuddyForm, ChecklistItemForm, HelpRoutingForm,
                     TaskDeadlineForm, TaskReviewForm, TaskSubmitForm,
                     UniversityForm)
 from .models import (BuddyAssignment, ChecklistItem, ExchangeParticipation,
-                     ExchangeRoute, HelpRouting, Instruction, PersonalTask,
-                     ProblemCategory, ResponsibleContact, TaskStatus,
-                     University)
+                     ExchangeRoute, HelpRouting, Instruction,
+                     InstructionStatus, PersonalTask, ProblemCategory,
+                     ResponsibleContact, TaskStatus, University)
+from .timezones import stage_zoneinfo, task_zoneinfo
 from .permissions import (buddy_has_active_ward_on_route, can_assign_item,
                           can_create_shared_item, can_edit_participation,
                           can_edit_shared_item, can_view_task,
@@ -614,6 +616,8 @@ def my_task_list(request):
         tasks = services.tasks_for_participation(request.user, p)
     except services.PermissionDenied_:
         return _forbidden(request)
+    for t in tasks:  # срок каждой задачи — в поясе вуза её этапа
+        t.display_tz = stage_zoneinfo(p.route, t.item.stage)
     return render(request, "exchange/tasks.html", {
         "participation": p, "tasks": tasks,
         # студент видит прогресс только текущего этапа
@@ -636,6 +640,8 @@ def participation_task_list(request, pk):
     # куратор видит статистику всех этапов, buddy — только текущего
     stages = (Stage.values if request.user.pk == p.curator_id
               else [p.current_stage])
+    for t in tasks:  # срок каждой задачи — в поясе вуза её этапа
+        t.display_tz = stage_zoneinfo(p.route, t.item.stage)
     return render(request, "exchange/tasks.html", {
         "participation": p, "tasks": tasks, "can_assign": can_assign,
         "progress": _progress_rows(p, stages),
@@ -660,6 +666,7 @@ def task_detail(request, pk):
                   and is_responsible_for_task(request.user, task))
     return render(request, "exchange/task_detail.html", {
         "task": task,
+        "display_tz": task_zoneinfo(task),  # пояс вуза по этапу задачи
         "can_edit": is_responsible_for_task(request.user, task),
         "can_submit": can_submit,
         "can_review": can_review,
@@ -685,8 +692,18 @@ def task_assign(request, participation_pk):
     if not applicable_ids:
         return _forbidden(request, "Сейчас нет пунктов, которые вы можете назначить.")
     applicable = ChecklistItem.objects.filter(pk__in=applicable_ids)
+    # срок вводится в поясе вуза текущего этапа участия
+    due_tz = stage_zoneinfo(p.route, p.current_stage)
+    timezone.activate(due_tz)
+    try:
+        return _task_assign_response(request, p, applicable, due_tz)
+    finally:
+        timezone.deactivate()
+
+
+def _task_assign_response(request, p, applicable, due_tz):
     if request.method == "POST":
-        form = TaskAssignForm(request.POST, items=applicable)
+        form = TaskAssignForm(request.POST, items=applicable, due_tz=due_tz)
         if form.is_valid():
             created_count, skipped = 0, 0
             try:
@@ -703,7 +720,7 @@ def task_assign(request, participation_pk):
                     f"Повтор: {skipped} шт. уже были назначены ранее — не изменились.")
             return redirect("exchange:participation_tasks", pk=p.pk)
     else:
-        form = TaskAssignForm(items=applicable)
+        form = TaskAssignForm(items=applicable, due_tz=due_tz)
     return render(request, "auth/form.html", {
         "heading": f"Назначить задачи — {p.student.email}",
         "form": form, "button": "Назначить",
@@ -717,21 +734,28 @@ def task_deadline_edit(request, pk):
         PersonalTask.objects.select_related("participation", "item"), pk=pk)
     if not is_responsible_for_task(request.user, task):
         return _forbidden(request)
-    if request.method == "POST":
-        form = TaskDeadlineForm(request.POST)
-        if form.is_valid():
-            try:
-                services.set_task_deadline(
-                    request.user, task, form.cleaned_data["due_at"])
-            except (services.PermissionDenied_, ValueError) as e:
-                return _forbidden(request, str(e))
-            return redirect("exchange:task_detail", pk=task.pk)
-    else:
-        form = TaskDeadlineForm(initial={"due_at": task.due_at})
-    return render(request, "auth/form.html", {
-        "heading": f"Срок задачи — {task.item.title}",
-        "form": form, "button": "Сохранить",
-    })
+    # срок вводится и показывается в поясе вуза по этапу задачи
+    due_tz = task_zoneinfo(task)
+    timezone.activate(due_tz)  # чтобы initial отрисовался в том же поясе
+    try:
+        if request.method == "POST":
+            form = TaskDeadlineForm(request.POST, due_tz=due_tz)
+            if form.is_valid():
+                try:
+                    services.set_task_deadline(
+                        request.user, task, form.cleaned_data["due_at"])
+                except (services.PermissionDenied_, ValueError) as e:
+                    return _forbidden(request, str(e))
+                return redirect("exchange:task_detail", pk=task.pk)
+        else:
+            form = TaskDeadlineForm(
+                initial={"due_at": task.due_at}, due_tz=due_tz)
+        return render(request, "auth/form.html", {
+            "heading": f"Срок задачи — {task.item.title}",
+            "form": form, "button": "Сохранить",
+        })
+    finally:
+        timezone.deactivate()
 
 
 @require_POST
@@ -770,6 +794,7 @@ def task_review(request, pk):
         return _forbidden(request)
     return render(request, "exchange/task_detail.html", {
         "task": task,
+        "display_tz": task_zoneinfo(task),
         "can_edit": is_responsible_for_task(request.user, task),
         "can_submit": False,
         "can_review": True,
