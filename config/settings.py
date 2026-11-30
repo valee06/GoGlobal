@@ -213,3 +213,23 @@ if not 1 <= AUDIT_LOG_RETENTION_DAYS <= 3650:
     raise ImproperlyConfigured(
         "AUDIT_LOG_RETENTION_DAYS должен быть от 1 до 3650."
     )
+
+
+
+# Периоды перепроверки актуальности
+# меняются через окружение без правки кода.
+INSTRUCTION_REVIEW_PERIOD_DAYS = int(
+    os.getenv("INSTRUCTION_REVIEW_PERIOD_DAYS", "180")
+)
+CONTACT_REVIEW_PERIOD_DAYS = int(
+    os.getenv("CONTACT_REVIEW_PERIOD_DAYS", "180")
+)
+
+if not 1 <= INSTRUCTION_REVIEW_PERIOD_DAYS <= 3650:
+    raise ImproperlyConfigured(
+        "INSTRUCTION_REVIEW_PERIOD_DAYS должен быть от 1 до 3650."
+    )
+if not 1 <= CONTACT_REVIEW_PERIOD_DAYS <= 3650:
+    raise ImproperlyConfigured(
+        "CONTACT_REVIEW_PERIOD_DAYS должен быть от 1 до 3650."
+    )

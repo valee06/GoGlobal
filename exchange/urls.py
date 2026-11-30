@@ -56,7 +56,7 @@ urlpatterns = [
     path("my-buddy/", views.my_buddy, name="my_buddy"),
     path("wards/", views.buddy_wards, name="buddy_wards"),
 
-     # Персональные задачи
+    # Персональные задачи
     path("tasks/", views.my_task_list, name="my_tasks"),
     path("participations/<int:pk>/tasks/", views.participation_task_list, name="participation_tasks"),
     path("participations/<int:participation_pk>/tasks/assign/", views.task_assign, name="task_assign"),
@@ -64,4 +64,32 @@ urlpatterns = [
     path("tasks/<int:pk>/deadline/", views.task_deadline_edit, name="task_deadline"),
     path("tasks/<int:pk>/submit/", views.task_submit, name="task_submit"),
     path("tasks/<int:pk>/review/", views.task_review, name="task_review"),
+
+    # Инструкции маршрута (куратор)
+    path("instructions/", views.instruction_list, name="instruction_list"),
+    path("routes/<int:route_pk>/instructions/create/", views.instruction_create, name="instruction_create"),
+    path("instructions/<int:pk>/edit/", views.instruction_edit, name="instruction_edit"),
+    path("instructions/<int:pk>/publish/", views.instruction_publish, name="instruction_publish"),
+    path("instructions/<int:pk>/archive/", views.instruction_archive, name="instruction_archive"),
+    path("instructions/<int:pk>/verify/", views.instruction_verify, name="instruction_verify"),
+    path("review-due/", views.review_due_list, name="review_due"),
+
+    # Инструкции маршрута (студент/buddy)
+    path("routes/<int:route_pk>/instructions/", views.route_instructions, name="route_instructions"),
+
+    # Справочник помощи (куратор)
+    path("help/categories/", views.category_list, name="category_list"),
+    path("help/categories/create/", views.category_create, name="category_create"),
+    path("help/categories/<int:pk>/edit/", views.category_edit, name="category_edit"),
+    path("help/contacts/", views.contact_list, name="contact_list"),
+    path("help/contacts/create/", views.contact_create, name="contact_create"),
+    path("help/contacts/<int:pk>/edit/", views.contact_edit, name="contact_edit"),
+    path("help/contacts/<int:pk>/verify/", views.contact_verify, name="contact_verify"),
+    path("routes/<int:route_pk>/help-routings/", views.routing_list, name="routing_list"),
+    path("routes/<int:route_pk>/help-routings/create/", views.routing_create, name="routing_create"),
+    path("help-routings/<int:pk>/archive/", views.routing_archive, name="routing_archive"),
+
+    # Поиск помощи (студент/buddy)
+    path("help/", views.my_help, name="my_help"),
+    path("participations/<int:participation_pk>/help/", views.help_page, name="help_page"),
 ]

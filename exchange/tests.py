@@ -1107,3 +1107,503 @@ class ProfileGateTests(TestCase):
         self.client.force_login(self.student)
         response = self.client.get(f"/exchange/tasks/{self.task.pk}/")
         self.assertEqual(response.status_code, 200)
+
+
+
+# архивирование этапов, инструкции, поиск помощи
+
+from django.test import override_settings
+
+from .models import (HelpRouting, Instruction, InstructionStatus,
+                     ProblemCategory, ResponsibleContact)
+from .services import (archive_instruction, change_stage, complete_exchange,
+                       help_entries, mark_contact_verified,
+                       mark_instruction_verified, publish_instruction,
+                       published_instructions, save_category, save_contact,
+                       save_help_routing, save_instruction)
+
+
+class StageChangeServiceTests(TestCase):
+    """Единая смена этапа: архивирование, аудит stage.change."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.item_p = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.PREPARATION, title="П1",
+            display_order=1)
+        self.item_s = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.STAY, title="С1", display_order=1)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.other_curator = user("c2@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+        # stay-задачи назначает только действующий buddy
+        assign_buddy(self.curator, self.p, self.buddy)
+
+    def test_change_stage_archives_old_and_writes_audit(self):
+        task_p, _ = assign_task(self.curator, self.p, self.item_p)
+        change_stage(self.curator, self.p, Stage.STAY)
+        task_p.refresh_from_db()
+        self.assertTrue(task_p.is_archived)  # задачи прежнего этапа в архиве
+        event = AuditEvent.objects.get(operation="stage.change")
+        self.assertEqual(event.object_type, "participation")
+        self.assertEqual(event.object_id, str(self.p.pk))
+        self.assertEqual(event.reason_code, "from_1_to_2")
+        self.assertEqual(event.actor_id, self.curator.id)
+        # задача нового этапа не архивируется при дальнейших переходах
+        # чужого этапа, а архивируется при своём
+        self.p.refresh_from_db()  # assign_task проверяет этап до перечитывания
+        task_s, _ = assign_task(self.buddy, self.p, self.item_s)
+        change_stage(self.curator, self.p, Stage.RETURN)
+        task_s.refresh_from_db()
+        task_p.refresh_from_db()
+        self.assertTrue(task_s.is_archived)
+        self.assertTrue(task_p.is_archived)
+        self.assertEqual(
+            AuditEvent.objects.filter(operation="stage.change").count(), 2)
+
+    def test_change_stage_same_stage_is_noop(self):
+        change_stage(self.curator, self.p, Stage.PREPARATION)
+        self.assertFalse(
+            AuditEvent.objects.filter(operation="stage.change").exists())
+
+    def test_change_stage_jump_archives_intermediate(self):
+        task_p, _ = assign_task(self.curator, self.p, self.item_p)
+        change_stage(self.curator, self.p, Stage.RETURN)  # скачок 1→3
+        task_p.refresh_from_db()
+        self.assertTrue(task_p.is_archived)
+        self.assertEqual(
+            AuditEvent.objects.get(operation="stage.change").reason_code,
+            "from_1_to_3")
+
+    def test_change_stage_forbidden_for_foreign_curator(self):
+        with self.assertRaises(PermissionDenied_):
+            change_stage(self.other_curator, self.p, Stage.STAY)
+
+    def test_change_stage_unknown_stage_rejected(self):
+        with self.assertRaises(ValueError):
+            change_stage(self.curator, self.p, 99)
+
+    def test_participation_edit_cannot_change_stage(self):
+        """Поле этапа в форме заблокировано: произвольная смена этапа
+        (и архивирование задач) через редактирование невозможны —
+        только перевод кнопкой, идущей через сервис."""
+        task_p, _ = assign_task(self.curator, self.p, self.item_p)
+        self.client.force_login(self.curator)
+        response = self.client.post(
+            f"/exchange/participations/{self.p.id}/edit/",
+            {"route": self.route.id, "current_stage": Stage.STAY})
+        self.assertEqual(response.status_code, 302)
+        task_p.refresh_from_db()
+        self.p.refresh_from_db()
+        self.assertFalse(task_p.is_archived)
+        self.assertEqual(self.p.current_stage, Stage.PREPARATION)
+        self.assertFalse(
+            AuditEvent.objects.filter(operation="stage.change").exists())
+
+    def test_participation_advance_view_archives_and_audits(self):
+        """Кнопка перевода этапа идёт через change_stage: архив + аудит."""
+        task_p, _ = assign_task(self.curator, self.p, self.item_p)
+        self.client.force_login(self.curator)
+        response = self.client.post(
+            f"/exchange/participations/{self.p.id}/advance/")
+        self.assertEqual(response.status_code, 302)
+        task_p.refresh_from_db()
+        self.assertTrue(task_p.is_archived)
+        self.assertEqual(
+            AuditEvent.objects.get(operation="stage.change").reason_code,
+            "from_1_to_2")
+
+    def test_complete_exchange_archives_all_tasks(self):
+        task_p, _ = assign_task(self.curator, self.p, self.item_p)
+        change_stage(self.curator, self.p, Stage.STAY)
+        self.p.refresh_from_db()  # assign_task проверяет этап до перечитывания
+        task_s, _ = assign_task(self.buddy, self.p, self.item_s)
+        complete_exchange(self.curator, self.p)
+        task_p.refresh_from_db()
+        task_s.refresh_from_db()
+        self.assertTrue(task_p.is_archived)
+        self.assertTrue(task_s.is_archived)
+
+
+class InstructionServiceTests(TestCase):
+    """Черновик/публикация/архив/перепроверка инструкций."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+
+    def _full(self, **kw):
+        data = dict(route=self.route, title="Виза", body="Текст",
+                    source="https://uni.example/visa",
+                    verified_at=timezone.now())
+        data.update(kw)
+        return data
+
+    def test_draft_saved_incomplete_and_hidden(self):
+        """черновик без источника сохраняется, но не виден."""
+        ins = save_instruction(self.curator, None, route=self.route,
+                               title="Черновик", body="", source="",
+                               verified_at=None)
+        self.assertEqual(ins.status, InstructionStatus.DRAFT)
+        self.assertEqual(published_instructions(self.route).count(), 0)
+        self.assertEqual(
+            published_instructions(self.route, for_ai=True).count(), 0)
+
+    def test_publish_requires_complete_fields(self):
+        """без даты проверки публикация отклоняется."""
+        ins = save_instruction(self.curator, None, route=self.route,
+                               title="Виза", body="Текст",
+                               source="https://uni.example",
+                               verified_at=None)
+        with self.assertRaises(ValueError):
+            publish_instruction(self.curator, ins)
+        ins.refresh_from_db()
+        self.assertEqual(ins.status, InstructionStatus.DRAFT)
+
+    def test_publish_success_and_idempotent(self):
+        ins = save_instruction(self.curator, None, **self._full())
+        publish_instruction(self.curator, ins)
+        ins.refresh_from_db()
+        self.assertEqual(ins.status, InstructionStatus.PUBLISHED)
+        publish_instruction(self.curator, ins)  # повтор не ошибка
+        self.assertEqual(published_instructions(self.route).count(), 1)
+
+    def test_archive_excludes_from_users_and_ai(self):
+        """архивный материал исключён из подтверждённых ответов."""
+        ins = save_instruction(self.curator, None, **self._full())
+        publish_instruction(self.curator, ins)
+        archive_instruction(self.curator, ins)
+        self.assertEqual(published_instructions(self.route).count(), 0)
+        self.assertEqual(
+            published_instructions(self.route, for_ai=True).count(), 0)
+
+    def test_archived_cannot_be_republished(self):
+        ins = save_instruction(self.curator, None, **self._full())
+        publish_instruction(self.curator, ins)
+        archive_instruction(self.curator, ins)
+        with self.assertRaises(ValueError):
+            publish_instruction(self.curator, ins)
+
+    def test_stale_logic_missing_date_and_period(self):
+        """КП-49-1: нет даты — неактуально; период из настроек."""
+        ins = save_instruction(self.curator, None, **self._full(
+            verified_at=None))
+        self.assertTrue(ins.is_stale())
+        ins.verified_at = timezone.now() - timedelta(days=181)
+        self.assertTrue(ins.is_stale())
+        ins.verified_at = timezone.now() - timedelta(days=10)
+        self.assertFalse(ins.is_stale())
+
+    @override_settings(INSTRUCTION_REVIEW_PERIOD_DAYS=5)
+    def test_stale_period_is_configurable(self):
+        """период не зашит в коде — берётся из настроек."""
+        ins = save_instruction(self.curator, None, **self._full(
+            verified_at=timezone.now() - timedelta(days=6)))
+        self.assertTrue(ins.is_stale())
+        ins.verified_at = timezone.now() - timedelta(days=2)
+        self.assertFalse(ins.is_stale())
+
+    def test_stale_excluded_for_ai_but_shown_to_users(self):
+        ins = save_instruction(self.curator, None, **self._full(
+            verified_at=timezone.now() - timedelta(days=365)))
+        publish_instruction(self.curator, ins)
+        self.assertEqual(published_instructions(self.route).count(), 1)
+        self.assertEqual(
+            published_instructions(self.route, for_ai=True).count(), 0)
+
+    def test_mark_verified_updates_date(self):
+        ins = save_instruction(self.curator, None, **self._full(
+            verified_at=timezone.now() - timedelta(days=365)))
+        publish_instruction(self.curator, ins)
+        mark_instruction_verified(self.curator, ins)
+        ins.refresh_from_db()
+        self.assertFalse(ins.is_stale())
+        self.assertEqual(
+            published_instructions(self.route, for_ai=True).count(), 1)
+
+    def test_student_cannot_manage_instructions(self):
+        with self.assertRaises(PermissionDenied_):
+            save_instruction(self.student, None, **self._full())
+
+    def test_edit_does_not_touch_task_deadlines(self):
+        """редактирование инструкции не меняет сроки задач."""
+        item = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.PREPARATION, title="П1",
+            display_order=1)
+        p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+        due = timezone.now() + timedelta(days=5)
+        task, _ = assign_task(self.curator, p, item, due_at=due)
+        ins = save_instruction(self.curator, None, **self._full())
+        save_instruction(self.curator, ins, route=self.route,
+                         title="Виза 2", body="Новый текст",
+                         source="https://uni.example/v2",
+                         verified_at=timezone.now())
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, due)
+
+
+class InstructionViewTests(TestCase):
+    """Доступ к инструкциям: куратор управляет, студент/buddy читают."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+        self.outsider = user("o@ex.com", User.Role.STUDENT)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+
+    def _published(self, title="Виза", verified_at=None):
+        ins = save_instruction(
+            self.curator, None, route=self.route, title=title,
+            body="Текст", source="https://uni.example",
+            verified_at=verified_at or timezone.now())
+        publish_instruction(self.curator, ins)
+        return ins
+
+    def test_student_sees_published_with_stale_warning(self):
+        self._published()
+        self._published(
+            title="Старая",
+            verified_at=timezone.now() - timedelta(days=365))
+        self.client.force_login(self.student)
+        response = self.client.get(
+            f"/exchange/routes/{self.route.id}/instructions/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Виза")
+        self.assertContains(response, "ожидает перепроверки")
+
+    def test_draft_not_shown_to_student(self):
+        save_instruction(self.curator, None, route=self.route,
+                         title="Черновик", body="", source="",
+                         verified_at=None)
+        self.client.force_login(self.student)
+        response = self.client.get(
+            f"/exchange/routes/{self.route.id}/instructions/")
+        self.assertNotContains(response, "Черновик")
+
+    def test_outsider_student_forbidden(self):
+        self.client.force_login(self.outsider)
+        response = self.client.get(
+            f"/exchange/routes/{self.route.id}/instructions/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_buddy_with_ward_can_view(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        self._published()
+        self.client.force_login(self.buddy)
+        response = self.client.get(
+            f"/exchange/routes/{self.route.id}/instructions/")
+        self.assertEqual(response.status_code, 200)
+
+    def test_student_cannot_open_manage_pages(self):
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/instructions/")
+        self.assertEqual(response.status_code, 302)  # curator_required → home
+
+
+class HelpRoutingServiceTests(TestCase):
+    """Поиск помощи: приоритет, резерв куратора, проверка контакта."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.cat = save_category(self.curator, None, name="Документы")
+        self.other_cat = save_category(self.curator, None, name="Жильё")
+        self.contact = save_contact(
+            self.curator, None, name="Миграционная служба",
+            contact_type="email", contact_value="mig@uni.example",
+            responsibility="Визы и регистрация",
+            work_schedule="Пн–Пт 10:00–17:00 MSK")
+
+    def _verify(self, contact):
+        mark_contact_verified(self.curator, contact)
+        contact.refresh_from_db()
+
+    def test_entries_ordered_by_priority(self):
+        """TC-09-01: контакты показаны в заданном приоритете порядке."""
+        self._verify(self.contact)
+        second = save_contact(self.curator, None, name="Деканат",
+                              contact_type="phone",
+                              contact_value="+70000000000")
+        self._verify(second)
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.cat, contact=self.contact,
+                          first_steps="Написать письмо", priority=10)
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.cat, contact=second,
+                          first_steps="Позвонить", priority=1)
+        entries = help_entries(self.route, curator=self.curator)
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries[0]["contact"].name, "Деканат")
+        self.assertEqual(entries[1]["contact"].name, "Миграционная служба")
+
+    def test_unverified_contact_falls_back_to_curator(self):
+        """TC-09-02: непроверенный контакт не представлен как подтверждённый;
+        вместо него — резервный контакт куратора."""
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.cat, contact=self.contact,
+                          first_steps="Шаги")
+        entries = help_entries(self.route, curator=self.curator)
+        self.assertEqual(len(entries), 1)
+        self.assertTrue(entries[0]["is_fallback"])
+        self.assertEqual(entries[0]["contact"]["contact_value"],
+                         self.curator.email)
+
+    def test_inactive_contact_falls_back(self):
+        self._verify(self.contact)
+        self.contact.is_active = False
+        self.contact.save()
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.cat, contact=self.contact,
+                          first_steps="Шаги")
+        entries = help_entries(self.route, curator=self.curator)
+        self.assertTrue(entries[0]["is_fallback"])
+
+    def test_no_contact_no_curator_reports_unconfigured(self):
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.cat, contact=None,
+                          first_steps="Шаги")
+        entries = help_entries(self.route, curator=None)
+        self.assertFalse(entries[0]["configured"])
+        self.assertIsNone(entries[0]["contact"])
+
+    def test_archived_routing_and_inactive_category_hidden(self):
+        self._verify(self.contact)
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.cat, contact=self.contact,
+                          first_steps="Шаги", is_archived=True)
+        self.assertEqual(len(help_entries(self.route)), 0)
+        self.cat.is_active = False
+        self.cat.save()
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.other_cat, contact=self.contact,
+                          first_steps="Шаги")
+        entries = help_entries(self.route)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["category"].name, "Жильё")
+
+    def test_duplicate_triple_rejected(self):
+        """КП-32-2: дубликат действующей тройки не сохраняется."""
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.cat, contact=self.contact,
+                          first_steps="Шаги")
+        with self.assertRaises(ValueError):
+            save_help_routing(self.curator, None, route=self.route,
+                              category=self.cat, contact=self.contact,
+                              first_steps="Другие шаги")
+
+    def test_negative_priority_rejected(self):
+        with self.assertRaises(ValueError):
+            save_help_routing(self.curator, None, route=self.route,
+                              category=self.cat, contact=self.contact,
+                              first_steps="Шаги", priority=-1)
+
+    def test_incomplete_contact_rejected(self):
+        with self.assertRaises(ValueError):
+            save_contact(self.curator, None, name="Служба",
+                         contact_type="", contact_value="")
+
+    def test_contact_verification_period_configurable(self):
+        mark_contact_verified(self.curator, self.contact)
+        self.contact.refresh_from_db()
+        self.assertTrue(self.contact.is_verified())
+        self.contact.verified_at = timezone.now() - timedelta(days=181)
+        self.assertFalse(self.contact.is_verified())
+        self.contact.verified_at = None
+        self.assertFalse(self.contact.is_verified())
+
+    def test_external_url_by_type(self):
+        """FR-10.1: внешний переход строится по типу и значению."""
+        self.assertEqual(self.contact.external_url(),
+                         "mailto:mig@uni.example")
+        tg = save_contact(self.curator, None, name="ТГ",
+                          contact_type="telegram", contact_value="@unibot")
+        self.assertEqual(tg.external_url(), "https://t.me/unibot")
+        phone = save_contact(self.curator, None, name="Тел",
+                             contact_type="phone", contact_value="+7111")
+        self.assertEqual(phone.external_url(), "tel:+7111")
+
+
+class HelpPageViewTests(TestCase):
+    """Страница помощи: доступ и резервный контакт."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+        self.outsider = user("o@ex.com", User.Role.STUDENT)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+        self.cat = save_category(self.curator, None, name="Документы")
+        self.contact = save_contact(
+            self.curator, None, name="Миграционная служба",
+            contact_type="email", contact_value="mig@uni.example",
+            work_schedule="Пн–Пт 10:00–17:00 MSK")
+        mark_contact_verified(self.curator, self.contact)
+        save_help_routing(self.curator, None, route=self.route,
+                          category=self.cat, contact=self.contact,
+                          first_steps="Сначала написать письмо")
+
+    def test_student_sees_contact_schedule_and_first_steps(self):
+        """FR-09.2/10.2: первые действия, контакт, дата проверки, график."""
+        self.client.force_login(self.student)
+        response = self.client.get(
+            f"/exchange/participations/{self.p.id}/help/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Миграционная служба")
+        self.assertContains(response, "Сначала написать письмо")
+        self.assertContains(response, "Пн–Пт 10:00–17:00 MSK")
+        self.assertContains(response, "mailto:mig@uni.example")
+
+    def test_my_help_redirects_to_own_participation(self):
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/help/")
+        self.assertRedirects(
+            response, f"/exchange/participations/{self.p.id}/help/")
+
+    def test_active_buddy_can_open_help(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        self.client.force_login(self.buddy)
+        response = self.client.get(
+            f"/exchange/participations/{self.p.id}/help/")
+        self.assertEqual(response.status_code, 200)
+
+    def test_outsider_forbidden(self):
+        self.client.force_login(self.outsider)
+        response = self.client.get(
+            f"/exchange/participations/{self.p.id}/help/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_fallback_to_curator_shown(self):
+        self.contact.is_active = False
+        self.contact.save()
+        self.client.force_login(self.student)
+        response = self.client.get(
+            f"/exchange/participations/{self.p.id}/help/")
+        self.assertContains(response, "Резервный контакт")
+        self.assertContains(response, self.curator.email)

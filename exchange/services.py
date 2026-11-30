@@ -5,7 +5,9 @@ from accounts.audit import record_domain_event
 from accounts.emails import MailResult, send_deadline_changed
 from accounts.models import User
 from .models import (
-    BuddyAssignment, ExchangeParticipation, PersonalTask, Stage, TaskStatus,
+    BuddyAssignment, ExchangeParticipation, HelpRouting, Instruction,
+    InstructionStatus, PersonalTask, ProblemCategory, ResponsibleContact,
+    Stage, TaskStatus,
 )
 from .permissions import (can_assign_item, can_edit_participation,
                           can_view_participation, is_active_buddy,
@@ -16,28 +18,58 @@ class PermissionDenied_(Exception):
     pass
 
 
-def advance_stage(user, participation):
-    """Перевод этапа 1→2→3, только вперёд."""
+def change_stage(user, participation, new_stage):
+    """Смена текущего этапа участия.
+
+    Используется и кнопкой «перевести на следующий этап», и формой
+    редактирования участия. Неархивные задачи всех этапов, кроме нового,
+    архивируются: они исчезают из текущего чек-листа и отправки
+    напоминаний, но остаются в статистике своего этапа.
+    Произвольного архивирования задач вне смены этапа/завершения
+    обмена в системе нет.
+
+    Событие stage.change пишется в аудит: старый и новый этап кодируются
+    в reason_code вида from_1_to_2 (payload в журнале не хранится),
+    чтобы планировщик напоминаний мог восстановить состояние по аудиту.
+    """
     if not can_edit_participation(user, participation):
         raise PermissionDenied_("Нет права менять это участие")
-    if participation.current_stage >= Stage.RETURN:
-        raise ValueError("Участие уже на последнем этапе")
+    if new_stage not in Stage.values:
+        raise ValueError("Неизвестный этап")
     with transaction.atomic():
-        previous_stage = participation.current_stage
-        participation.current_stage += 1
+        # блокируем и перечитываем: вызывающий мог уже менять объект в памяти
+        participation = (ExchangeParticipation.objects
+                         .select_for_update().get(pk=participation.pk))
+        old_stage = participation.current_stage
+        if new_stage == old_stage:
+            return participation  # идемпотентность: нет смены — нет события
+        participation.current_stage = new_stage
         participation.save(update_fields=["current_stage"])
-        # задачи прежнего этапа архивируются, но остаются в статистике своего этапа
         archived_ids = list(
             participation.tasks
-            .filter(is_archived=False, item__stage=previous_stage)
+            .filter(is_archived=False)
+            .exclude(item__stage=new_stage)
             .values_list("id", flat=True))
         if archived_ids:
             PersonalTask.objects.filter(id__in=archived_ids).update(
                 is_archived=True, updated_at=timezone.now())
-    # напоминания архивных задач больше не нужны
+        record_domain_event(
+            operation="stage.change", object_type="participation",
+            result="success", actor_id=user.id, object_id=participation.pk,
+            reason_code=f"from_{old_stage}_to_{new_stage}",
+        )
+    # напоминания архивных задач больше не нужны (E04);
+    # сбой планировщика не откатывает смену этапа
     for task_id in archived_ids:
         recalculate_reminders(task_id)
     return participation
+
+
+def advance_stage(user, participation):
+    """Перевод этапа 1→2→3, только вперёд."""
+    if participation.current_stage >= Stage.RETURN:
+        raise ValueError("Участие уже на последнем этапе")
+    return change_stage(user, participation, participation.current_stage + 1)
 
 def complete_exchange(user, participation):
     """Завершение обмена. обезличивание — отдельная карточка."""
@@ -49,6 +81,17 @@ def complete_exchange(user, participation):
         participation.save(update_fields=["is_completed", "completed_at"])
         active = participation.buddy_assignments.filter(ended_at__isnull=True)
         active.update(ended_at=timezone.now())  # назначение buddy закрывается
+        # завершение обмена архивирует все оставшиеся задачи
+        archived_ids = list(
+            participation.tasks.filter(is_archived=False)
+            .values_list("id", flat=True))
+        if archived_ids:
+            PersonalTask.objects.filter(id__in=archived_ids).update(
+                is_archived=True, updated_at=timezone.now())
+    # напоминания по архивным задачам отменяются; сбой планировщика
+    # не откатывает завершение обмена
+    for task_id in archived_ids:
+        recalculate_reminders(task_id)
     return participation
 
 
@@ -347,3 +390,253 @@ def stage_progress(participation):
         if row["total"]:
             row["percent"] = round(row["confirmed"] / row["total"] * 100)
     return stats
+
+
+
+# Инструкции маршрута и поиск помощи
+
+def _require_curator(user):
+    """Управлять инструкциями и справочником помощи может только
+    активный куратор."""
+    if not (user.is_authenticated and user.is_active
+            and user.role == User.Role.CURATOR):
+        raise PermissionDenied_(
+            "Инструкции и справочник помощи ведёт только куратор")
+
+
+def save_instruction(user, instruction=None, *, route, title, body, source,
+                     verified_at):
+    """Создать черновик или обновить инструкцию.
+
+    Неполный материал сохраняется черновиком: студенту, buddy и AI он
+    недоступен. Обновление атомарно: при сбое прежняя опубликованная
+    версия сохраняется. Сроки персональных задач операция
+    не трогает.
+    """
+    _require_curator(user)
+    if route.is_archived:
+        raise ValueError("Маршрут в архиве")
+    with transaction.atomic():
+        if instruction is None:
+            instruction = Instruction(
+                route=route, created_by=user, status=InstructionStatus.DRAFT)
+        else:
+            # перечитываем из БД: форма уже могла изменить объект в памяти
+            instruction = (Instruction.objects
+                           .select_for_update().get(pk=instruction.pk))
+        instruction.title = title.strip()
+        instruction.body = body
+        instruction.source = source.strip()
+        instruction.verified_at = verified_at
+        if not instruction.title:
+            raise ValueError("Название инструкции обязательно")
+        instruction.save()
+    return instruction
+
+
+def publish_instruction(user, instruction):
+    """Публикация: только с непустыми текстом, источником, датой, маршрутом.
+
+    Статус меняется атомарно: при сбое частичной публикации нет,
+    прежнее состояние сохраняется. Повторная публикация
+    опубликованной инструкции идемпотентна.
+    """
+    _require_curator(user)
+    with transaction.atomic():
+        instruction = (Instruction.objects
+                       .select_for_update().get(pk=instruction.pk))
+        if instruction.status == InstructionStatus.ARCHIVED:
+            raise ValueError("Архивную инструкцию нельзя опубликовать заново")
+        if not instruction.is_publishable():
+            raise ValueError(
+                "Для публикации нужны непустые текст, источник, "
+                "дата проверки и маршрут")
+        if instruction.status != InstructionStatus.PUBLISHED:
+            instruction.status = InstructionStatus.PUBLISHED
+            instruction.save(update_fields=["status", "updated_at"])
+    return instruction
+
+
+def archive_instruction(user, instruction):
+    """Архивирование публикации: исключает материал из выдачи и из
+    подтверждённых источников AI. Идемпотентно."""
+    _require_curator(user)
+    with transaction.atomic():
+        instruction = (Instruction.objects
+                       .select_for_update().get(pk=instruction.pk))
+        if instruction.status != InstructionStatus.ARCHIVED:
+            instruction.status = InstructionStatus.ARCHIVED
+            instruction.save(update_fields=["status", "updated_at"])
+    return instruction
+
+
+def mark_instruction_verified(user, instruction, verified_at=None):
+    """Куратор фиксирует результат перепроверки."""
+    _require_curator(user)
+    with transaction.atomic():
+        instruction = (Instruction.objects
+                       .select_for_update().get(pk=instruction.pk))
+        instruction.verified_at = verified_at or timezone.now()
+        instruction.save(update_fields=["verified_at", "updated_at"])
+    return instruction
+
+
+def published_instructions(route, *, for_ai=False, now=None):
+    """Опубликованные инструкции маршрута.
+
+    Черновики и архив исключены всегда. Для AI дополнительно исключаются
+    просроченные материалы: без перепроверки они не являются
+    подтверждённым текущим основанием. Пользователям
+    просроченные показываются с предупреждением (is_stale в шаблоне).
+    """
+    qs = Instruction.objects.filter(
+        route=route, status=InstructionStatus.PUBLISHED)
+    if for_ai:
+        now = now or timezone.now()
+        from datetime import timedelta
+        from django.conf import settings as dj_settings
+        threshold = now - timedelta(
+            days=dj_settings.INSTRUCTION_REVIEW_PERIOD_DAYS)
+        qs = qs.filter(verified_at__gt=threshold)
+    return qs
+
+
+def save_category(user, category=None, *, name, description="",
+                  display_order=0, is_active=True):
+    """Создать/обновить категорию проблемы."""
+    _require_curator(user)
+    with transaction.atomic():
+        if category is None:
+            category = ProblemCategory()
+        else:
+            category = (ProblemCategory.objects
+                        .select_for_update().get(pk=category.pk))
+        category.name = name.strip()
+        category.description = description
+        category.display_order = display_order
+        category.is_active = is_active
+        if not category.name:
+            raise ValueError("Название категории обязательно")
+        category.save()
+    return category
+
+
+def save_contact(user, contact=None, *, name, contact_type, contact_value,
+                 responsibility="", work_schedule="", verified_at=None,
+                 is_active=True):
+    """Создать/обновить контакт ответственного.
+
+    Неполный контакт (без имени, типа или значения связи) не сохраняется
+    как действующие данные.
+    """
+    _require_curator(user)
+    with transaction.atomic():
+        if contact is None:
+            contact = ResponsibleContact()
+        else:
+            contact = (ResponsibleContact.objects
+                       .select_for_update().get(pk=contact.pk))
+        contact.name = name.strip()
+        contact.contact_type = contact_type.strip().lower()
+        contact.contact_value = contact_value.strip()
+        contact.responsibility = responsibility
+        contact.work_schedule = work_schedule
+        contact.verified_at = verified_at
+        contact.is_active = is_active
+        if not (contact.name and contact.contact_type
+                and contact.contact_value):
+            raise ValueError("Контакт требует имя, тип и значение связи")
+        contact.save()
+    return contact
+
+
+def mark_contact_verified(user, contact, verified_at=None):
+    """Куратор отмечает проверку контакта."""
+    _require_curator(user)
+    with transaction.atomic():
+        contact = (ResponsibleContact.objects
+                   .select_for_update().get(pk=contact.pk))
+        contact.verified_at = verified_at or timezone.now()
+        contact.save(update_fields=["verified_at"])
+    return contact
+
+
+def save_help_routing(user, routing=None, *, route, category, contact=None,
+                      first_steps="", priority=0, is_archived=False):
+    """Создать/обновить правило обращения.
+
+    Приоритет неотрицательный; дубликат действующей тройки
+    маршрут+категория+контакт запрещён ограничением БД и проверяется
+    здесь для понятной ошибки.
+    """
+    _require_curator(user)
+    if priority < 0:
+        raise ValueError("Приоритет не может быть отрицательным")
+    if route.is_archived:
+        raise ValueError("Маршрут в архиве")
+    with transaction.atomic():
+        if routing is None:
+            routing = HelpRouting(route=route, category=category)
+        else:
+            routing = (HelpRouting.objects
+                       .select_for_update().get(pk=routing.pk))
+        duplicate = (HelpRouting.objects
+                     .filter(route=route, category=category,
+                             contact=contact, is_archived=False)
+                     .exclude(pk=routing.pk).exists())
+        if not is_archived and duplicate:
+            raise ValueError(
+                "Такое правило (маршрут, категория, контакт) уже существует")
+        routing.route = route
+        routing.category = category
+        routing.contact = contact
+        routing.first_steps = first_steps
+        routing.priority = priority
+        routing.is_archived = is_archived
+        routing.save()
+    return routing
+
+
+def help_entries(route, *, curator=None, now=None):
+    """Поиск помощи по маршруту: активные категории и неархивные
+    правила в порядке приоритета.
+
+    Возвращает список словарей по активным категориям, у которых есть
+    действующие правила маршрута. Контакт показывается, только если он
+    активен и подтверждён; иначе — резервный контакт куратора,
+    а без него — отметка об отсутствии настройки.
+    """
+    now = now or timezone.now()
+    routings = (HelpRouting.objects
+                .filter(route=route, is_archived=False,
+                        category__is_active=True)
+                .select_related("category", "contact")
+                .order_by("category__display_order", "category__name",
+                          "priority", "id"))
+    entries = []
+    for r in routings:
+        contact = r.contact
+        shown_contact, fallback = None, False
+        if contact is not None and contact.is_active and contact.is_verified(now):
+            shown_contact = contact
+        elif curator is not None and curator.email:
+            # резервный контакт куратора
+            shown_contact = {
+                "name": curator.full_name or curator.email,
+                "responsibility": "Куратор программы (резервный контакт)",
+                "contact_type": "email",
+                "contact_value": curator.email,
+                "work_schedule": "",
+                "verified_at": None,
+                "external_url": f"mailto:{curator.email}",
+            }
+            fallback = True
+        entries.append({
+            "category": r.category,
+            "first_steps": r.first_steps,
+            "priority": r.priority,
+            "contact": shown_contact,
+            "is_fallback": fallback,
+            "configured": shown_contact is not None,
+        })
+    return entries

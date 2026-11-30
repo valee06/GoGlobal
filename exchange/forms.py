@@ -2,7 +2,7 @@ from django import forms
 from django.utils import timezone
 
 from .models import (ChecklistItem, ExchangeParticipation, ExchangeRoute,
-                     Stage, University)
+                     ProblemCategory, ResponsibleContact, Stage, University)
 
 from accounts.models import BuddyProfile, User
 
@@ -380,3 +380,67 @@ class TaskReviewForm(forms.Form):
             self.add_error(
                 "comment", "Укажите причину возврата на доработку")
         return cleaned
+    
+
+
+class InstructionForm(forms.Form):
+    """Создание/редактирование инструкции маршрута.
+
+    Неполный материал допустим — он сохранится черновиком; проверки
+    полноты выполняет публикация (сервис publish_instruction).
+    """
+    title = forms.CharField(max_length=255, label="Название")
+    body = forms.CharField(widget=forms.Textarea, required=False,
+                           label="Текст инструкции")
+    source = forms.CharField(max_length=500, required=False,
+                             label="Источник (ссылка или название)")
+    verified_at = forms.DateTimeField(
+        required=False, label="Дата проверки актуальности",
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S",
+                       "%Y-%m-%d %H:%M"])
+
+
+class ProblemCategoryForm(forms.Form):
+    name = forms.CharField(max_length=255, label="Название категории")
+    description = forms.CharField(widget=forms.Textarea, required=False,
+                                  label="Описание")
+    display_order = forms.IntegerField(min_value=0, initial=0,
+                                       label="Порядок отображения")
+    is_active = forms.BooleanField(required=False, initial=True,
+                                   label="Активна")
+
+
+class ResponsibleContactForm(forms.Form):
+    name = forms.CharField(max_length=255, label="Имя или служба")
+    responsibility = forms.CharField(
+        max_length=500, required=False, label="Зона ответственности")
+    contact_type = forms.CharField(
+        max_length=50, label="Тип связи",
+        help_text="email, telegram, phone или ссылка (url)")
+    contact_value = forms.CharField(max_length=255, label="Значение связи")
+    work_schedule = forms.CharField(
+        widget=forms.Textarea, required=False, label="График работы",
+        help_text="Свободный текст с часами и часовым поясом")
+    is_active = forms.BooleanField(required=False, initial=True,
+                                   label="Активен")
+
+
+class HelpRoutingForm(forms.Form):
+    category = forms.ModelChoiceField(
+        queryset=ProblemCategory.objects.none(), label="Категория")
+    contact = forms.ModelChoiceField(
+        queryset=ResponsibleContact.objects.none(), required=False,
+        label="Контакт (необязательно)")
+    first_steps = forms.CharField(widget=forms.Textarea, required=False,
+                                  label="Первые действия")
+    priority = forms.IntegerField(min_value=0, initial=0, label="Приоритет")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = (
+            ProblemCategory.objects.filter(is_active=True)
+            .order_by("display_order", "name"))
+        self.fields["contact"].queryset = (
+            ResponsibleContact.objects.filter(is_active=True)
+            .order_by("name"))

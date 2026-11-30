@@ -1,0 +1,44 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Перепроверка актуальности — GoGlobal{% endblock %}
+
+{% block content %}
+<h1>Требуют перепроверки</h1>
+{% include "exchange/_messages.html" %}
+
+<h2>Инструкции</h2>
+{% for instruction in stale_instructions %}
+  <h3>{{ instruction.title }} — {{ instruction.route.name }}</h3>
+  <p>Проверена: {% if instruction.verified_at %}{{ instruction.verified_at }}{% else %}никогда{% endif %}</p>
+  <p><a href="{% url 'exchange:instruction_edit' instruction.pk %}">Обновить</a></p>
+  <form method="post" action="{% url 'exchange:instruction_verify' instruction.pk %}">
+    {% csrf_token %}
+    <button type="submit">Подтвердить актуальность</button>
+  </form>
+  <form method="post" action="{% url 'exchange:instruction_archive' instruction.pk %}">
+    {% csrf_token %}
+    <button type="submit">В архив</button>
+  </form>
+{% empty %}
+  <p>Просроченных инструкций нет.</p>
+{% endfor %}
+
+<h2>Контакты ответственных</h2>
+{% for contact in stale_contacts %}
+  <h3>{{ contact.name }}</h3>
+  <p>Проверен: {% if contact.verified_at %}{{ contact.verified_at }}{% else %}никогда{% endif %}</p>
+  <p><a href="{% url 'exchange:contact_edit' contact.pk %}">Обновить</a></p>
+  <form method="post" action="{% url 'exchange:contact_verify' contact.pk %}">
+    {% csrf_token %}
+    <button type="submit">Отметить проверку</button>
+  </form>
+{% empty %}
+  <p>Непроверенных контактов нет.</p>
+{% endfor %}
+
+<hr>
+<p>
+  <a href="{% url 'exchange:instruction_list' %}">Инструкции</a> |
+  <a href="{% url 'home' %}">В кабинет</a>
+</p>
+{% endblock %}

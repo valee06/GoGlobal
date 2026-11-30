@@ -192,3 +192,150 @@ class PersonalTask(models.Model):
 
     def __str__(self):
         return f"{self.item.title} — {self.participation.student.email}"
+    
+
+
+class InstructionStatus(models.TextChoices):
+    """Статусы инструкции маршрута."""
+    DRAFT = "draft", "Черновик"
+    PUBLISHED = "published", "Опубликована"
+    ARCHIVED = "archived", "В архиве"
+
+
+class Instruction(models.Model):
+    """Инструкция маршрута.
+
+    Черновик виден только кураторам. Опубликованная — студентам и buddy
+    маршрута и AI; архивная исключается из выдачи и поиска ответов AI.
+    Актуальность — по verified_at и настраиваемому периоду перепроверки
+    (settings.INSTRUCTION_REVIEW_PERIOD_DAYS), а не константе в коде.
+    """
+    route = models.ForeignKey(
+        ExchangeRoute, on_delete=models.CASCADE, related_name="instructions")
+    title = models.CharField(max_length=255)
+    body = models.TextField(blank=True)
+    source = models.CharField(max_length=500, blank=True)  # ссылка/название источника
+    verified_at = models.DateTimeField(
+        null=True, blank=True)  # дата последней проверки актуальности
+    status = models.CharField(
+        max_length=16, choices=InstructionStatus.choices,
+        default=InstructionStatus.DRAFT)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="created_instructions")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["route", "title", "id"]
+
+    def is_publishable(self):
+        """Публикация требует непустых текста, источника, даты проверки, маршрута."""
+        return bool(self.route_id and self.body.strip()
+                    and self.source.strip() and self.verified_at)
+
+    def is_stale(self, now=None):
+        """Истёк срок перепроверки. Отсутствие даты = неактуально."""
+        now = now or timezone.now()
+        if not self.verified_at:
+            return True
+        from datetime import timedelta
+        return (self.verified_at
+                + timedelta(days=settings.INSTRUCTION_REVIEW_PERIOD_DAYS)) <= now
+
+    def __str__(self):
+        return f"{self.title} ({self.get_status_display()})"
+
+
+class ProblemCategory(models.Model):
+    """Категория проблемы для поиска помощи."""
+    name = models.CharField(max_length=255, unique=True)
+    description = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "name", "id"]
+
+    def __str__(self):
+        return self.name
+
+
+class ResponsibleContact(models.Model):
+    """Контакт ответственной службы/лица.
+
+    work_schedule — свободный текст графика с часовым поясом, хранится
+    отдельно от зоны ответственности; доступность по текущему времени
+    на прототипе не вычисляется.
+    """
+    name = models.CharField(max_length=255)  # имя или название службы
+    responsibility = models.CharField(max_length=500, blank=True)  # зона ответственности
+    contact_type = models.CharField(max_length=50)  # email, telegram, phone, url
+    contact_value = models.CharField(max_length=255)
+    work_schedule = models.TextField(blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def is_verified(self, now=None):
+        """Контакт подтверждён: дата проверки есть и период не истёк."""
+        now = now or timezone.now()
+        if not self.verified_at:
+            return False
+        from datetime import timedelta
+        return (self.verified_at
+                + timedelta(days=settings.CONTACT_REVIEW_PERIOD_DAYS)) > now
+
+    def external_url(self):
+        """Внешний переход по типу и значению контакта.
+
+        Неизвестный/свободный тип: значение возвращается как есть,
+        если это http(s)-ссылка; иначе перехода нет (только копирование).
+        """
+        value = self.contact_value.strip()
+        kind = self.contact_type.strip().lower()
+        if kind == "email":
+            return f"mailto:{value}"
+        if kind == "phone":
+            return f"tel:{value}"
+        if kind == "telegram":
+            return f"https://t.me/{value.lstrip('@')}"
+        if value.startswith(("http://", "https://")):
+            return value
+        return ""
+
+    def __str__(self):
+        return self.name
+
+
+class HelpRouting(models.Model):
+    """Правило обращения по маршруту: категория → первые действия и контакт.
+
+    priority — неотрицательный, меньше = раньше в выдаче.
+    Дубликат действующей тройки маршрут+категория+контакт запрещён.
+    """
+    route = models.ForeignKey(
+        ExchangeRoute, on_delete=models.CASCADE, related_name="help_routings")
+    category = models.ForeignKey(
+        ProblemCategory, on_delete=models.PROTECT, related_name="routings")
+    contact = models.ForeignKey(
+        ResponsibleContact, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="routings")
+    first_steps = models.TextField(blank=True)  # первые действия при проблеме
+    priority = models.PositiveIntegerField(default=0)
+    is_archived = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["priority", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["route", "category", "contact"],
+                condition=Q(is_archived=False),
+                name="unique_active_help_triple",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.route.name} / {self.category.name} (p{self.priority})"
