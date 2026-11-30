@@ -8,12 +8,12 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.utils.translation import gettext as _
 
-from .emails import MailSendError
+from .emails import MailResult, MailSendError, send_approval_request
 from .audit import record_domain_event
-from .forms import (EmailCodeForm, LoginForm, ResetConfirmForm,
-                    ResetRequestForm, StaffRegistrationForm,
+from .forms import (BuddyProfileForm, EmailCodeForm, LoginForm,
+                    ResetConfirmForm, ResetRequestForm, StaffRegistrationForm,
                     StudentProfileForm, StudentRegistrationForm)
-from .models import OneTimeCode, User, Invitation, StudentProfile
+from .models import BuddyProfile, OneTimeCode, User, Invitation, StudentProfile
 from .services import (kill_user_sessions, login_locked,
                        register_login_failure, reset_login_failures)
 
@@ -122,7 +122,10 @@ def register_student(request):
                 consent_version=settings.CONSENT_VERSION,
                 consented_at=timezone.now(),
             )
-            StudentProfile.objects.get_or_create(user=user)
+            StudentProfile.objects.get_or_create(
+                user=user,
+                defaults={"curator": form.invitation.curator},
+            )
             try:
                 _start_verification(request, user)
             except MailSendError:
@@ -143,7 +146,7 @@ def _check_code(user, purpose, code_str):
 
 
 def verify_email(request):
-    """C03: подтверждение email кодом. Контекст — из сессии, не из формы."""
+    """подтверждение email кодом. Контекст — из сессии, не из формы."""
     user_id = request.session.get("pending_verify_user_id")
     if not user_id:
         return redirect("auth:login")
@@ -165,6 +168,25 @@ def verify_email(request):
                     user.role in (User.Role.CURATOR, User.Role.BUDDY)
                     and not user.is_approved
                 ):
+                    # команда узнаёт, что пора одобрить сотрудника.
+                    # Сбой письма не мешает пользователю — фиксируем в журнале.
+                    result = send_approval_request(user)
+                    record_domain_event(
+                        operation="auth.approval_requested",
+                        object_type="user",
+                        object_id=user.pk,
+                        actor_id=user.pk,
+                        result=(
+                            "success"
+                            if result is MailResult.ACCEPTED
+                            else "denied"
+                        ),
+                        reason_code=(
+                            "" if result is MailResult.ACCEPTED
+                            else f"mail_{result.value}"
+                        ),
+                        request_id=getattr(request, "event_id", None),
+                    )
                     request.session["pending_approval_user_id"] = user.pk
                     return redirect("auth:pending")
 
@@ -558,6 +580,42 @@ def profile_student(request):
         form = StudentProfileForm(initial={"full_name": user.full_name})
     return render(request, "auth/form.html",
                   {"form": form, "heading": "Анкета студента", "button": "Сохранить"})
+
+
+@login_required
+def profile_buddy(request):
+    """Профиль buddy: контакт, язык, график и границы роли.
+
+    Эти сведения студент видит на странице «Мой Buddy».
+    """
+    user = request.user
+    if user.role != User.Role.BUDDY:
+        return redirect("home")
+    profile, _ = BuddyProfile.objects.get_or_create(user=user)
+    if request.method == "POST":
+        form = BuddyProfileForm(request.POST)
+        if form.is_valid():
+            user.full_name = form.cleaned_data["full_name"]
+            user.save(update_fields=["full_name"])
+            for field in ("contact_type", "contact_value", "language",
+                          "responsible_time", "role_boundaries"):
+                setattr(profile, field, form.cleaned_data[field])
+            profile.save(update_fields=[
+                "contact_type", "contact_value", "language",
+                "responsible_time", "role_boundaries"])
+            return redirect("home")
+    else:
+        form = BuddyProfileForm(initial={
+            "full_name": user.full_name,
+            "contact_type": profile.contact_type,
+            "contact_value": profile.contact_value,
+            "language": profile.language,
+            "responsible_time": profile.responsible_time,
+            "role_boundaries": profile.role_boundaries,
+        })
+    return render(request, "auth/form.html",
+                  {"form": form, "heading": "Профиль buddy",
+                   "button": "Сохранить"})
 
 
 def pending(request):

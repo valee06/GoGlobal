@@ -13,6 +13,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 DEBUG = os.getenv("DEBUG", "0") == "1"
 ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
+# Базовый URL сайта — для ссылок в письмах (уведомления о задачах)
+SITE_URL = os.getenv("SITE_URL", "http://127.0.0.1:8000")
 
 
 INSTALLED_APPS = [
@@ -147,6 +149,10 @@ except ValidationError as exc:
         "DEFAULT_FROM_EMAIL должен содержать корректный email."
     ) from exc
 
+TEAM_NOTIFICATIONS_EMAIL = os.getenv(
+    "TEAM_NOTIFICATIONS_EMAIL",
+    "noreplygoglobal@yandex.ru",
+)
 
 EMAIL_CODE_TTL_MINUTES = 10
 RESET_CODE_TTL_MINUTES = 12
@@ -206,4 +212,24 @@ AUDIT_LOG_RETENTION_DAYS = int(
 if not 1 <= AUDIT_LOG_RETENTION_DAYS <= 3650:
     raise ImproperlyConfigured(
         "AUDIT_LOG_RETENTION_DAYS должен быть от 1 до 3650."
+    )
+
+
+
+# Периоды перепроверки актуальности
+# меняются через окружение без правки кода.
+INSTRUCTION_REVIEW_PERIOD_DAYS = int(
+    os.getenv("INSTRUCTION_REVIEW_PERIOD_DAYS", "180")
+)
+CONTACT_REVIEW_PERIOD_DAYS = int(
+    os.getenv("CONTACT_REVIEW_PERIOD_DAYS", "180")
+)
+
+if not 1 <= INSTRUCTION_REVIEW_PERIOD_DAYS <= 3650:
+    raise ImproperlyConfigured(
+        "INSTRUCTION_REVIEW_PERIOD_DAYS должен быть от 1 до 3650."
+    )
+if not 1 <= CONTACT_REVIEW_PERIOD_DAYS <= 3650:
+    raise ImproperlyConfigured(
+        "CONTACT_REVIEW_PERIOD_DAYS должен быть от 1 до 3650."
     )

@@ -3,7 +3,8 @@ from io import StringIO
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from unittest.mock import patch
@@ -157,7 +158,7 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.utils import timezone
 
-from .models import Invitation, OneTimeCode, User
+from .models import AuditEvent, Invitation, OneTimeCode, User
 
 
 def make_curator(email="curator@example.com"):
@@ -243,6 +244,18 @@ class StudentRegistrationTests(TestCase):
             "consent_personal_data": "on",
         })
         self.assertFalse(User.objects.filter(email="s@example.com").exists())
+
+    def test_student_is_linked_to_invitation_curator(self):
+        curator = make_curator()
+        make_invitation(curator)
+        self.client.post("/auth/register/student/", {
+            "invitation_code": "TESTCODE1",
+            "email": "s@example.com",
+            "password": "Password1!",
+            "consent_personal_data": "on",
+        })
+        user = User.objects.get(email="s@example.com")
+        self.assertEqual(user.student_profile.curator, curator)
 
 
 class EmailVerificationTests(TestCase):
@@ -496,3 +509,70 @@ class ResendCodeTests(TestCase):
         )
         self.old_code.refresh_from_db()
         self.assertIsNone(self.old_code.used_at)
+
+
+class ApprovalRequestNotificationTests(TestCase):
+    """FR-27: команда узнаёт о новом кураторе/buddy, ждущем одобрения."""
+
+    TEAM = "team@example.invalid"
+
+    def register_staff(self, role="curator", email="newbie@example.com"):
+        self.client.post(
+            reverse("auth:register_staff") + f"?role={role}",
+            {
+                "full_name": "Новый Сотрудник",
+                "email": email,
+                "password": "Password1!",
+                "role": role,
+                "consent_personal_data": "on",
+            },
+        )
+        return User.objects.get(email=email)
+
+    def verify_email(self, user):
+        code = OneTimeCode.objects.get(user=user, purpose="email_verify")
+        return self.client.post("/auth/email/verify/", {"code": code.code})
+
+    @override_settings(TEAM_NOTIFICATIONS_EMAIL=TEAM)
+    def test_verified_staff_triggers_team_notification(self):
+        user = self.register_staff(role="buddy")
+        mail.outbox.clear()  # письмо с кодом нас не интересует
+
+        response = self.verify_email(user)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        letter = mail.outbox[0]
+        self.assertEqual(letter.to, [self.TEAM])
+        self.assertIn(user.email, letter.body)
+        self.assertIn("approve_user", letter.body)
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                operation="auth.approval_requested",
+                result="success",
+            ).exists()
+        )
+
+    @override_settings(TEAM_NOTIFICATIONS_EMAIL=TEAM)
+    def test_unverified_staff_does_not_trigger_notification(self):
+        self.register_staff()
+
+        self.assertFalse(
+            any(self.TEAM in letter.to for letter in mail.outbox)
+        )
+
+    @override_settings(TEAM_NOTIFICATIONS_EMAIL=TEAM)
+    def test_student_verification_does_not_notify_team(self):
+        make_invitation(make_curator())
+        self.client.post("/auth/register/student/", {
+            "invitation_code": "TESTCODE1",
+            "email": "s@example.com",
+            "password": "Password1!",
+            "consent_personal_data": "on",
+        })
+        user = User.objects.get(email="s@example.com")
+        mail.outbox.clear()
+
+        self.verify_email(user)
+
+        self.assertEqual(len(mail.outbox), 0)

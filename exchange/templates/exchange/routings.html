@@ -1,0 +1,32 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Правила помощи — {{ route.name }} — GoGlobal{% endblock %}
+
+{% block content %}
+<h1>Правила помощи — {{ route.name }}</h1>
+{% include "exchange/_messages.html" %}
+
+<p><a href="{% url 'exchange:routing_create' route.pk %}">Добавить правило</a></p>
+
+{% for routing in routings %}
+  <hr>
+  <h2>{{ routing.category.name }} (приоритет {{ routing.priority }})</h2>
+  <p>Первые действия: {{ routing.first_steps|default:"—" }}</p>
+  <p>Контакт: {% if routing.contact %}{{ routing.contact.name }}{% else %}резервный (куратор){% endif %}</p>
+  <p>Статус: {% if routing.is_archived %}в архиве{% else %}действует{% endif %}</p>
+  {% if not routing.is_archived %}
+    <form method="post" action="{% url 'exchange:routing_archive' routing.pk %}">
+      {% csrf_token %}
+      <button type="submit">В архив</button>
+    </form>
+  {% endif %}
+{% empty %}
+  <p>Правил пока нет.</p>
+{% endfor %}
+
+<hr>
+<p>
+  <a href="{% url 'exchange:route_detail' route.pk %}">К маршруту</a> |
+  <a href="{% url 'home' %}">В кабинет</a>
+</p>
+{% endblock %}

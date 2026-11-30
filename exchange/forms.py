@@ -1,8 +1,10 @@
 from django import forms
+from django.utils import timezone
 
-from .models import ChecklistItem, ExchangeParticipation, ExchangeRoute, University
+from .models import (ChecklistItem, ExchangeParticipation, ExchangeRoute,
+                     ProblemCategory, ResponsibleContact, Stage, University)
 
-from accounts.models import User
+from accounts.models import BuddyProfile, User
 
 
 class UniversityForm(forms.ModelForm):
@@ -132,6 +134,8 @@ class RouteForm(forms.ModelForm):
 
 
 class ChecklistItemForm(forms.ModelForm):
+    """Пункт чек-листа. В buddy_mode поле этапа скрыто — buddy
+    создаёт и редактирует только пункты этапа stay (этап неизменен)."""
     class Meta:
         model = ChecklistItem
         fields = ["title", "stage", "display_order"]
@@ -205,6 +209,20 @@ class ChecklistItemForm(forms.ModelForm):
                 )
 
         return cleaned
+    
+    def __init__(self, *args, buddy_mode=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if buddy_mode:
+            # этап buddy не выбирает и не меняет — всегда stay
+            del self.fields["stage"]
+
+    def save(self, commit=True):
+        item = super().save(commit=False)
+        if "stage" not in self.fields:
+            item.stage = Stage.STAY
+        if commit:
+            item.save()
+        return item
 
 
 class ParticipationForm(forms.ModelForm):
@@ -266,9 +284,163 @@ class ParticipationForm(forms.ModelForm):
 
 
 class AssignBuddyForm(forms.Form):
+    """для выбора доступны только активные подтверждённые buddy;
+    в подписи показываем язык и время ответа из профиля."""
     buddy = forms.ModelChoiceField(
         queryset=User.objects.filter(
             role=User.Role.BUDDY, is_approved=True, is_active=True),
         label="Buddy",
         empty_label="— выберите buddy —",
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["buddy"].label_from_instance = self._buddy_label
+
+    @staticmethod
+    def _buddy_label(buddy):
+        parts = [buddy.full_name.strip() or buddy.email]
+        try:
+            profile = buddy.buddy_profile
+        except BuddyProfile.DoesNotExist:
+            profile = None
+        if profile is not None:
+            if profile.language:
+                parts.append(profile.language)
+            if profile.responsible_time:
+                parts.append(profile.responsible_time)
+        return " — ".join(parts)
+
+
+# Персональные задачи 
+
+class AwareDateTimeField(forms.DateTimeField):
+    """datetime-local отдаёт naive-время — локальное серверное."""
+    def clean(self, value):
+        value = super().clean(value)
+        if value is not None and timezone.is_naive(value):
+            value = timezone.make_aware(value)
+        return value
+
+
+class TaskAssignForm(forms.Form):
+    """назначение задач по пунктам чек-листа текущего этапа.
+
+    Один срок применяется ко всем выбранным пунктам; персональные сроки
+    затем правятся на странице каждой задачи.
+    """
+    items = forms.ModelMultipleChoiceField(
+        queryset=ChecklistItem.objects.none(), label="Пункты чек-листа",
+        widget=forms.CheckboxSelectMultiple)
+    due_at = AwareDateTimeField(
+        required=False, label="Срок (необязательно)",
+        widget=forms.DateTimeInput(
+            attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        help_text="Без срока напоминания по задаче не планируются.",
+    )
+
+    def __init__(self, *args, items=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if items is not None:
+            self.fields["items"].queryset = items
+
+
+class TaskDeadlineForm(forms.Form):
+    """изменение срока персональной задачи."""
+    due_at = AwareDateTimeField(
+        required=False, label="Новый срок",
+        widget=forms.DateTimeInput(
+            attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        help_text="Оставьте пустым, чтобы убрать срок (напоминания отменятся).",
+    )
+
+
+class TaskSubmitForm(forms.Form):
+    """отметка выполнения / повторная подача задачи."""
+    comment = forms.CharField(
+        required=False, label="Комментарий (необязательно)",
+        widget=forms.Textarea(attrs={"rows": 3}))
+
+
+class TaskReviewForm(forms.Form):
+    """решение ответственного по задаче на проверке."""
+    DECISIONS = (("confirm", "Подтвердить"),
+                 ("revise", "Вернуть на доработку"))
+    decision = forms.ChoiceField(
+        choices=DECISIONS, label="Решение", widget=forms.RadioSelect)
+    comment = forms.CharField(
+        required=False, label="Комментарий",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="При возврате на доработку укажите причину.")
+
+    def clean(self):
+        cleaned = super().clean()
+        if (cleaned.get("decision") == "revise"
+                and not (cleaned.get("comment") or "").strip()):
+            self.add_error(
+                "comment", "Укажите причину возврата на доработку")
+        return cleaned
+    
+
+
+class InstructionForm(forms.Form):
+    """Создание/редактирование инструкции маршрута.
+
+    Неполный материал допустим — он сохранится черновиком; проверки
+    полноты выполняет публикация (сервис publish_instruction).
+    """
+    title = forms.CharField(max_length=255, label="Название")
+    body = forms.CharField(widget=forms.Textarea, required=False,
+                           label="Текст инструкции")
+    source = forms.CharField(max_length=500, required=False,
+                             label="Источник (ссылка или название)")
+    verified_at = forms.DateTimeField(
+        required=False, label="Дата проверки актуальности",
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S",
+                       "%Y-%m-%d %H:%M"])
+
+
+class ProblemCategoryForm(forms.Form):
+    name = forms.CharField(max_length=255, label="Название категории")
+    description = forms.CharField(widget=forms.Textarea, required=False,
+                                  label="Описание")
+    display_order = forms.IntegerField(min_value=0, initial=0,
+                                       label="Порядок отображения")
+    is_active = forms.BooleanField(required=False, initial=True,
+                                   label="Активна")
+
+
+class ResponsibleContactForm(forms.Form):
+    name = forms.CharField(max_length=255, label="Имя или служба")
+    responsibility = forms.CharField(
+        max_length=500, required=False, label="Зона ответственности")
+    contact_type = forms.CharField(
+        max_length=50, label="Тип связи",
+        help_text="email, telegram, phone или ссылка (url)")
+    contact_value = forms.CharField(max_length=255, label="Значение связи")
+    work_schedule = forms.CharField(
+        widget=forms.Textarea, required=False, label="График работы",
+        help_text="Свободный текст с часами и часовым поясом")
+    is_active = forms.BooleanField(required=False, initial=True,
+                                   label="Активен")
+
+
+class HelpRoutingForm(forms.Form):
+    category = forms.ModelChoiceField(
+        queryset=ProblemCategory.objects.none(), label="Категория")
+    contact = forms.ModelChoiceField(
+        queryset=ResponsibleContact.objects.none(), required=False,
+        label="Контакт (необязательно)")
+    first_steps = forms.CharField(widget=forms.Textarea, required=False,
+                                  label="Первые действия")
+    priority = forms.IntegerField(min_value=0, initial=0, label="Приоритет")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = (
+            ProblemCategory.objects.filter(is_active=True)
+            .order_by("display_order", "name"))
+        self.fields["contact"].queryset = (
+            ResponsibleContact.objects.filter(is_active=True)
+            .order_by("name"))

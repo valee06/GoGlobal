@@ -25,17 +25,6 @@
             <dt>Почта</dt>
             <dd>{{ profile.user.email }}</dd>
           </div>
-
-          <div>
-            <dt>Подтверждение почты</dt>
-            <dd>
-              {% if profile.user.email_verified %}
-                Подтверждена
-              {% else %}
-                Пока не подтверждена
-              {% endif %}
-            </dd>
-          </div>
         </dl>
 
         {% for participation in profile.user.active_participations %}

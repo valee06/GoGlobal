@@ -180,3 +180,22 @@ class StudentProfileForm(forms.Form):
     """обязательная анкета студента (пока только имя)."""
     full_name = forms.CharField(max_length=150, label="Имя и фамилия")
 
+
+class BuddyProfileForm(forms.Form):
+    """Профиль buddy: согласованные контакт, язык, график и границы роли."""
+    full_name = forms.CharField(label="Имя и фамилия", max_length=150)
+    contact_type = forms.CharField(
+        label="Способ связи", max_length=50, required=False,
+        help_text="Например: Telegram, телефон, почта.")
+    contact_value = forms.CharField(
+        label="Контакт", max_length=150, required=False,
+        help_text="Адрес или номер, который увидит студент.")
+    language = forms.CharField(
+        label="Язык общения", max_length=50, required=False)
+    responsible_time = forms.CharField(
+        label="Время ответа / график", max_length=150, required=False,
+        help_text="Текстом, например: «будни 10:00–19:00 по Лондону».")
+    role_boundaries = forms.CharField(
+        label="Границы роли", widget=forms.Textarea(attrs={"rows": 3}),
+        required=False,
+        help_text="С чем buddy помогает, а что решает куратор.")

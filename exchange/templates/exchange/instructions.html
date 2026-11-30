@@ -1,0 +1,24 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Инструкции — {{ route.name }} — GoGlobal{% endblock %}
+
+{% block content %}
+<h1>Инструкции — {{ route.name }}</h1>
+{% include "exchange/_messages.html" %}
+
+{% for row in rows %}
+  <hr>
+  <h2>{{ row.instruction.title }}</h2>
+  <p>{{ row.instruction.body|linebreaksbr }}</p>
+  <p>Источник: {{ row.instruction.source }}</p>
+  <p>Проверена: {{ row.instruction.verified_at }}</p>
+  {% if row.stale %}
+    <p role="alert">Срок актуальности истёк: материал ожидает перепроверки куратором, используйте его с осторожностью.</p>
+  {% endif %}
+{% empty %}
+  <p>Опубликованных инструкций пока нет.</p>
+{% endfor %}
+
+<hr>
+<p><a href="{% url 'home' %}">В кабинет</a></p>
+{% endblock %}

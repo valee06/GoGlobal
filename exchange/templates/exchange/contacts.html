@@ -1,0 +1,33 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Контакты ответственных — GoGlobal{% endblock %}
+
+{% block content %}
+<h1>Контакты ответственных</h1>
+{% include "exchange/_messages.html" %}
+
+<p><a href="{% url 'exchange:contact_create' %}">Добавить контакт</a></p>
+
+{% for row in rows %}
+  <hr>
+  <h2>{{ row.contact.name }}</h2>
+  <p>Зона ответственности: {{ row.contact.responsibility|default:"—" }}</p>
+  <p>Связь: {{ row.contact.contact_type }}: {{ row.contact.contact_value }}</p>
+  <p>График: {{ row.contact.work_schedule|default:"—" }}</p>
+  <p>Проверен: {% if row.contact.verified_at %}{{ row.contact.verified_at }}{% else %}никогда{% endif %}</p>
+  <p>Статус: {% if not row.contact.is_active %}отключён{% elif row.verified %}подтверждён{% else %}требует проверки{% endif %}</p>
+  <p><a href="{% url 'exchange:contact_edit' row.contact.pk %}">Редактировать</a></p>
+  <form method="post" action="{% url 'exchange:contact_verify' row.contact.pk %}">
+    {% csrf_token %}
+    <button type="submit">Отметить проверку</button>
+  </form>
+{% empty %}
+  <p>Контактов пока нет.</p>
+{% endfor %}
+
+<hr>
+<p>
+  <a href="{% url 'exchange:category_list' %}">Категории</a> |
+  <a href="{% url 'home' %}">В кабинет</a>
+</p>
+{% endblock %}

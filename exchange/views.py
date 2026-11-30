@@ -2,14 +2,24 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import curator_required
-from accounts.models import StudentProfile, User
+from django.contrib.auth.decorators import login_required
+from accounts.models import BuddyProfile, StudentProfile, User
 
 from . import services
-from .forms import (AssignBuddyForm, ChecklistItemForm, ParticipationForm,
-                    RouteForm, UniversityForm)
+from .forms import (AssignBuddyForm, ChecklistItemForm, HelpRoutingForm,
+                    InstructionForm, ParticipationForm, ProblemCategoryForm,
+                    ResponsibleContactForm, RouteForm, TaskAssignForm,
+                    TaskDeadlineForm, TaskReviewForm, TaskSubmitForm,
+                    UniversityForm)
 from .models import (BuddyAssignment, ChecklistItem, ExchangeParticipation,
-                     ExchangeRoute, University)
-from .permissions import can_edit_participation
+                     ExchangeRoute, HelpRouting, Instruction, PersonalTask,
+                     ProblemCategory, ResponsibleContact, TaskStatus,
+                     University)
+from .permissions import (buddy_has_active_ward_on_route, can_assign_item,
+                          can_create_shared_item, can_edit_participation,
+                          can_edit_shared_item, can_view_task,
+                          is_active_buddy, is_active_curator,
+                          is_responsible_for_task)
 
 from django.db.models import Prefetch
 from .models import Stage
@@ -182,18 +192,26 @@ def route_archive(request, pk):
 
 # Пункты чек-листа
 
-@curator_required
+@login_required
 def checklist_item_create(request, route_pk):
     route = get_object_or_404(
         ExchangeRoute,
         pk=route_pk,
         is_archived=False,
     )
+    # куратор — любые пункты;
+    # buddy — только этапа stay на маршрутах своих действующих подопечных
+    if not can_create_shared_item(request.user, route):
+        return _forbidden(request)
+    buddy_mode = not is_active_curator(request.user)
 
     item = ChecklistItem(route=route)
+    if buddy_mode:
+        item.stage = Stage.STAY
 
     if request.method == "POST":
-        form = ChecklistItemForm(request.POST, instance=item)
+        form = ChecklistItemForm(request.POST, instance=item,
+                                 buddy_mode=buddy_mode)
 
         if form.is_valid() and _save_checklist_item(form):
             messages.success(
@@ -202,7 +220,7 @@ def checklist_item_create(request, route_pk):
             )
             return redirect("exchange:route_detail", pk=route.pk)
     else:
-        form = ChecklistItemForm(instance=item)
+        form = ChecklistItemForm(instance=item, buddy_mode=buddy_mode)
 
     return render(
         request,
@@ -215,8 +233,7 @@ def checklist_item_create(request, route_pk):
         },
     )
 
-
-@curator_required
+@login_required
 def checklist_item_edit(request, pk):
     item = get_object_or_404(
         ChecklistItem.objects.select_related("route"),
@@ -224,9 +241,14 @@ def checklist_item_edit(request, pk):
         is_archived=False,
         route__is_archived=False,
     )
+    # buddy редактирует только пункты этапа stay маршрутов своих подопечных
+    if not can_edit_shared_item(request.user, item):
+        return _forbidden(request)
+    buddy_mode = not is_active_curator(request.user)
 
     if request.method == "POST":
-        form = ChecklistItemForm(request.POST, instance=item)
+        form = ChecklistItemForm(request.POST, instance=item,
+                                 buddy_mode=buddy_mode)
 
         if form.is_valid() and _save_checklist_item(form):
             messages.success(
@@ -238,7 +260,7 @@ def checklist_item_edit(request, pk):
                 pk=item.route_id,
             )
     else:
-        form = ChecklistItemForm(instance=item)
+        form = ChecklistItemForm(instance=item, buddy_mode=buddy_mode)
 
     return render(
         request,
@@ -287,6 +309,8 @@ def student_list(request):
 
     profiles = (
         request.user.students
+        # в списке закреплённых студент без подтверждённой почты не отображается
+        .filter(user__email_verified=True)
         .select_related("user")
         .prefetch_related(
             Prefetch(
@@ -312,6 +336,11 @@ def participation_create(request, student_id):
     # FR-29: участие создаётся только для СВОЕГО студента
     if profile.curator_id != request.user.id:
         return _forbidden(request, "Этот студент закреплён за другим куратором.")
+    if not student.email_verified:
+        return _forbidden(
+            request,
+            "Студент ещё не подтвердил почту — "
+            "участие можно будет создать после подтверждения.")
     if request.method == "POST":
         form = ParticipationForm(request.POST)
         if form.is_valid():
@@ -336,7 +365,18 @@ def participation_edit(request, pk):
     if request.method == "POST":
         form = ParticipationForm(request.POST, instance=p)
         if form.is_valid():
-            form.save()
+            new_route = form.cleaned_data["route"]
+            new_stage = form.cleaned_data["current_stage"]
+            try:
+                # смена маршрута — через сервис: задачи прежнего
+                # маршрута архивируются атомарно вместе со сменой
+                services.change_route(request.user, p, new_route)
+                p.refresh_from_db()  # сервис работал со свежей копией из БД
+                # смена этапа — только через сервис: архивирование задач
+                # прежних этапов, событие stage.change, пересчёт напоминаний
+                services.change_stage(request.user, p, new_stage)
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
             return redirect("exchange:student_list")
     else:
         form = ParticipationForm(instance=p)
@@ -455,7 +495,7 @@ def participation_advance_confirm(request, pk):
     )
 
 
-@curator_required
+@login_required
 def route_detail(request, pk):
     route = get_object_or_404(
         ExchangeRoute.objects.select_related(
@@ -465,6 +505,10 @@ def route_detail(request, pk):
         pk=pk,
         is_archived=False,
     )
+    # читают маршрут кураторы и buddy с действующим подопечным на нём
+    if not (is_active_curator(request.user)
+            or buddy_has_active_ward_on_route(request.user, route.pk)):
+        return _forbidden(request)
 
     items = route.checklist_items.filter(
         is_archived=False,
@@ -475,10 +519,15 @@ def route_detail(request, pk):
         "exchange/route_detail.html",
         {
             "route": route,
-            "items": items,
+            "item_rows": [
+                {"item": item,
+                 "can_edit": can_edit_shared_item(request.user, item)}
+                for item in items
+            ],
+            "can_add_item": can_create_shared_item(request.user, route),
+            "can_archive_items": is_active_curator(request.user),
         },
     )
-
 
 def _save_checklist_item(form):
     try:
@@ -540,3 +589,629 @@ def route_archive_confirm(request, pk):
             "has_active_participations": has_active_participations,
         },
     )
+
+
+# Персональные задачи
+
+def _progress_rows(p, stages):
+    """строки прогресса для шаблона по выбранным этапам."""
+    stats = services.stage_progress(p)
+    return [{"label": Stage(s).label, **stats[s]} for s in stages]
+
+
+@login_required
+def my_task_list(request):
+    """студент смотрит задачи своего активного участия."""
+    p = (request.user.participations
+         .filter(is_completed=False).select_related("route").first())
+    if p is None:
+        return render(request, "exchange/tasks.html",
+                      {"participation": None, "tasks": []})
+    # незаполненная анкета закрывает задачи — ведём в анкету
+    if not request.user.profile_complete:
+        return redirect("profile_student")
+    try:
+        tasks = services.tasks_for_participation(request.user, p)
+    except services.PermissionDenied_:
+        return _forbidden(request)
+    return render(request, "exchange/tasks.html", {
+        "participation": p, "tasks": tasks,
+        # студент видит прогресс только текущего этапа
+        "progress": _progress_rows(p, [p.current_stage]),
+    })
+
+
+@login_required
+def participation_task_list(request, pk):
+    """Список задач участия: куратор видит все этапы, buddy — текущий."""
+    p = get_object_or_404(
+        ExchangeParticipation.objects.select_related("route", "student"), pk=pk)
+    try:
+        tasks = services.tasks_for_participation(request.user, p)
+    except services.PermissionDenied_:
+        return _forbidden(request)
+    can_assign = any(
+        can_assign_item(request.user, p, item)
+        for item in p.route.checklist_items.filter(is_archived=False))
+    # куратор видит статистику всех этапов, buddy — только текущего
+    stages = (Stage.values if request.user.pk == p.curator_id
+              else [p.current_stage])
+    return render(request, "exchange/tasks.html", {
+        "participation": p, "tasks": tasks, "can_assign": can_assign,
+        "progress": _progress_rows(p, stages),
+    })
+
+
+@login_required
+def task_detail(request, pk):
+    """карточка задачи. Связанная инструкция появится в блоке знаний."""
+    task = get_object_or_404(
+        PersonalTask.objects.select_related("item", "participation"), pk=pk)
+    if not can_view_task(request.user, task):
+        return _forbidden(request)
+    p = task.participation
+    can_submit = (
+        request.user.pk == p.student_id
+        and not task.is_archived and not p.is_completed
+        and task.item.stage == p.current_stage
+        and task.status in (TaskStatus.PENDING, TaskStatus.NEEDS_REVISION)
+    )
+    can_review = (task.status == TaskStatus.AWAITING_CONFIRMATION
+                  and is_responsible_for_task(request.user, task))
+    return render(request, "exchange/task_detail.html", {
+        "task": task,
+        "can_edit": is_responsible_for_task(request.user, task),
+        "can_submit": can_submit,
+        "can_review": can_review,
+        "submit_form": TaskSubmitForm(),
+        "review_form": TaskReviewForm(),
+    })
+
+
+@login_required
+def task_assign(request, participation_pk):
+    """назначение задач по пунктам текущего этапа. Повтор безопасен.
+
+    Доступно ответственному за текущий этап.
+    """
+    p = get_object_or_404(
+        ExchangeParticipation.objects.select_related("route", "student"),
+        pk=participation_pk)
+    applicable_ids = [
+        item.pk for item in p.route.checklist_items
+        .filter(is_archived=False).order_by("stage", "display_order", "id")
+        if can_assign_item(request.user, p, item)
+    ]
+    if not applicable_ids:
+        return _forbidden(request, "Сейчас нет пунктов, которые вы можете назначить.")
+    applicable = ChecklistItem.objects.filter(pk__in=applicable_ids)
+    if request.method == "POST":
+        form = TaskAssignForm(request.POST, items=applicable)
+        if form.is_valid():
+            created_count, skipped = 0, 0
+            try:
+                for item in form.cleaned_data["items"]:
+                    _, created = services.assign_task(
+                        request.user, p, item, form.cleaned_data["due_at"])
+                    created_count += int(created)
+                    skipped += int(not created)
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            if skipped:
+                messages.info(
+                    request,
+                    f"Повтор: {skipped} шт. уже были назначены ранее — не изменились.")
+            return redirect("exchange:participation_tasks", pk=p.pk)
+    else:
+        form = TaskAssignForm(items=applicable)
+    return render(request, "auth/form.html", {
+        "heading": f"Назначить задачи — {p.student.email}",
+        "form": form, "button": "Назначить",
+    })
+
+
+@login_required
+def task_deadline_edit(request, pk):
+    """срок меняет ответственный за этап задачи."""
+    task = get_object_or_404(
+        PersonalTask.objects.select_related("participation", "item"), pk=pk)
+    if not is_responsible_for_task(request.user, task):
+        return _forbidden(request)
+    if request.method == "POST":
+        form = TaskDeadlineForm(request.POST)
+        if form.is_valid():
+            try:
+                services.set_task_deadline(
+                    request.user, task, form.cleaned_data["due_at"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            return redirect("exchange:task_detail", pk=task.pk)
+    else:
+        form = TaskDeadlineForm(initial={"due_at": task.due_at})
+    return render(request, "auth/form.html", {
+        "heading": f"Срок задачи — {task.item.title}",
+        "form": form, "button": "Сохранить",
+    })
+
+
+@require_POST
+@login_required
+def task_submit(request, pk):
+    """отметка выполнения / повторная подача. Только POST."""
+    task = get_object_or_404(PersonalTask, pk=pk)
+    form = TaskSubmitForm(request.POST)
+    if form.is_valid():
+        try:
+            services.submit_task(
+                request.user, task, form.cleaned_data["comment"])
+        except (services.PermissionDenied_, ValueError) as e:
+            return _forbidden(request, str(e))
+    return redirect("exchange:task_detail", pk=task.pk)
+
+
+@require_POST
+@login_required
+def task_review(request, pk):
+    """подтверждение или возврат на доработку. Только POST."""
+    task = get_object_or_404(PersonalTask, pk=pk)
+    form = TaskReviewForm(request.POST)
+    if form.is_valid():
+        try:
+            services.review_task(
+                request.user, task,
+                approve=form.cleaned_data["decision"] == "confirm",
+                comment=form.cleaned_data["comment"])
+        except (services.PermissionDenied_, ValueError) as e:
+            return _forbidden(request, str(e))
+        return redirect("exchange:task_detail", pk=task.pk)
+    # форма невалидна — показать карточку с ошибкой;
+    # права для рендера те же, что у task_detail
+    if not can_view_task(request.user, task):
+        return _forbidden(request)
+    return render(request, "exchange/task_detail.html", {
+        "task": task,
+        "can_edit": is_responsible_for_task(request.user, task),
+        "can_submit": False,
+        "can_review": True,
+        "submit_form": TaskSubmitForm(),
+        "review_form": form,
+    })
+
+
+@login_required
+def my_buddy(request):
+    """страница «Мой Buddy» студента.
+
+    Показывает только действующее назначение. Если buddy
+    нет или он недоступен — причину и контакт куратора при наличии.
+    """
+    if request.user.role != User.Role.STUDENT:
+        return redirect("home")
+    p = (request.user.participations
+         .filter(is_completed=False)
+         .select_related("route", "curator").first())
+    buddy = None
+    profile = None
+    reason = None
+    if p is None:
+        reason = "У вас пока нет активного участия в обмене."
+    else:
+        assignment = (p.buddy_assignments
+                      .filter(ended_at__isnull=True)
+                      .select_related("buddy").first())
+        if assignment is None:
+            reason = "Buddy пока не назначен — куратор назначит его до отъезда."
+        elif not is_active_buddy(assignment.buddy):
+            reason = "Назначенный buddy сейчас недоступен."
+        else:
+            buddy = assignment.buddy
+            profile = BuddyProfile.objects.filter(user=buddy).first()
+    return render(request, "exchange/my_buddy.html", {
+        "participation": p,
+        "buddy": buddy,
+        "profile": profile,
+        "reason": reason,
+        "curator": p.curator if p is not None else None,
+    })
+
+
+@login_required
+def buddy_wards(request):
+    """buddy видит своих действующих подопечных."""
+    if not is_active_buddy(request.user):
+        return _forbidden(request)
+    wards = (request.user.assignments
+             .filter(ended_at__isnull=True,
+                     participation__is_completed=False)
+             .select_related("participation__student",
+                             "participation__route"))
+    return render(request, "exchange/buddy_wards.html", {"wards": wards})
+
+
+
+# Инструкции маршрута
+
+def _can_view_route_instructions(user, route):
+    """Опубликованные инструкции маршрута видят куратор, студент маршрута
+    и buddy с активным подопечным на маршруте."""
+    if is_active_curator(user):
+        return True
+    if (user.is_authenticated and user.role == User.Role.STUDENT
+            and ExchangeParticipation.objects.filter(
+                student=user, route=route).exists()):
+        return True
+    return buddy_has_active_ward_on_route(user, route.pk)
+
+
+@curator_required
+def instruction_list(request):
+    """Список инструкций куратора: все статусы, пометка просроченных."""
+    instructions = (Instruction.objects
+                    .select_related("route")
+                    .order_by("route__name", "title", "id"))
+    return render(request, "exchange/instructions_manage.html", {
+        "instructions": instructions,
+    })
+
+
+@curator_required
+def instruction_create(request, route_pk):
+    route = get_object_or_404(ExchangeRoute, pk=route_pk, is_archived=False)
+    if request.method == "POST":
+        form = InstructionForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                services.save_instruction(
+                    request.user, None, route=route, title=cd["title"],
+                    body=cd["body"], source=cd["source"],
+                    verified_at=cd["verified_at"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            messages.success(request, "Инструкция сохранена черновиком.")
+            return redirect("exchange:instruction_list")
+    else:
+        form = InstructionForm()
+    return render(request, "auth/form.html", {
+        "heading": f"Новая инструкция — {route.name}",
+        "form": form, "button": "Сохранить черновик",
+    })
+
+
+@curator_required
+def instruction_edit(request, pk):
+    instruction = get_object_or_404(Instruction, pk=pk)
+    if request.method == "POST":
+        form = InstructionForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                services.save_instruction(
+                    request.user, instruction, route=instruction.route,
+                    title=cd["title"], body=cd["body"], source=cd["source"],
+                    verified_at=cd["verified_at"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            messages.success(request, "Инструкция обновлена.")
+            return redirect("exchange:instruction_list")
+    else:
+        form = InstructionForm(initial={
+            "title": instruction.title, "body": instruction.body,
+            "source": instruction.source,
+            "verified_at": instruction.verified_at,
+        })
+    return render(request, "auth/form.html", {
+        "heading": f"Инструкция — {instruction.title}",
+        "form": form, "button": "Сохранить",
+    })
+
+
+@require_POST
+@curator_required
+def instruction_publish(request, pk):
+    instruction = get_object_or_404(Instruction, pk=pk)
+    try:
+        services.publish_instruction(request.user, instruction)
+    except (services.PermissionDenied_, ValueError) as e:
+        return _forbidden(request, str(e))
+    messages.success(request, "Инструкция опубликована.")
+    return redirect("exchange:instruction_list")
+
+
+@require_POST
+@curator_required
+def instruction_archive(request, pk):
+    instruction = get_object_or_404(Instruction, pk=pk)
+    try:
+        services.archive_instruction(request.user, instruction)
+    except (services.PermissionDenied_, ValueError) as e:
+        return _forbidden(request, str(e))
+    messages.success(request, "Инструкция в архиве.")
+    return redirect("exchange:instruction_list")
+
+
+@require_POST
+@curator_required
+def instruction_verify(request, pk):
+    """Куратор подтверждает перепроверку: дата проверки = сейчас."""
+    instruction = get_object_or_404(Instruction, pk=pk)
+    try:
+        services.mark_instruction_verified(request.user, instruction)
+    except (services.PermissionDenied_, ValueError) as e:
+        return _forbidden(request, str(e))
+    messages.success(request, "Актуальность подтверждена.")
+    return redirect("exchange:review_due")
+
+
+@login_required
+def route_instructions(request, route_pk):
+    """Опубликованные инструкции маршрута для студента и buddy.
+
+    Просроченные показываются с предупреждением и не представляются
+    как подтверждённое текущее основание.
+    """
+    route = get_object_or_404(ExchangeRoute, pk=route_pk, is_archived=False)
+    if not _can_view_route_instructions(request.user, route):
+        return _forbidden(request)
+    instructions = list(services.published_instructions(route))
+    return render(request, "exchange/instructions.html", {
+        "route": route,
+        "rows": [{"instruction": i, "stale": i.is_stale()}
+                 for i in instructions],
+    })
+
+
+@curator_required
+def review_due_list(request):
+    """Материалы, у которых наступил срок перепроверки."""
+    stale_instructions = [
+        i for i in Instruction.objects.filter(
+            status=InstructionStatus.PUBLISHED).select_related("route")
+        if i.is_stale()
+    ]
+    stale_contacts = [
+        c for c in ResponsibleContact.objects.filter(is_active=True)
+        if not c.is_verified()
+    ]
+    return render(request, "exchange/review_due.html", {
+        "stale_instructions": stale_instructions,
+        "stale_contacts": stale_contacts,
+    })
+
+
+# Справочник помощи: категории, контакты, правила
+
+@curator_required
+def category_list(request):
+    categories = ProblemCategory.objects.order_by("display_order", "name", "id")
+    return render(request, "exchange/categories.html", {
+        "categories": categories})
+
+
+@curator_required
+def category_create(request):
+    if request.method == "POST":
+        form = ProblemCategoryForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                services.save_category(
+                    request.user, None, name=cd["name"],
+                    description=cd["description"],
+                    display_order=cd["display_order"],
+                    is_active=cd["is_active"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            messages.success(request, "Категория сохранена.")
+            return redirect("exchange:category_list")
+    else:
+        form = ProblemCategoryForm()
+    return render(request, "auth/form.html", {
+        "heading": "Новая категория проблем",
+        "form": form, "button": "Сохранить",
+    })
+
+
+@curator_required
+def category_edit(request, pk):
+    category = get_object_or_404(ProblemCategory, pk=pk)
+    if request.method == "POST":
+        form = ProblemCategoryForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                services.save_category(
+                    request.user, category, name=cd["name"],
+                    description=cd["description"],
+                    display_order=cd["display_order"],
+                    is_active=cd["is_active"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            messages.success(request, "Категория обновлена.")
+            return redirect("exchange:category_list")
+    else:
+        form = ProblemCategoryForm(initial={
+            "name": category.name, "description": category.description,
+            "display_order": category.display_order,
+            "is_active": category.is_active,
+        })
+    return render(request, "auth/form.html", {
+        "heading": f"Категория — {category.name}",
+        "form": form, "button": "Сохранить",
+    })
+
+
+@curator_required
+def contact_list(request):
+    contacts = ResponsibleContact.objects.order_by("name", "id")
+    return render(request, "exchange/contacts.html", {
+        "rows": [{"contact": c, "verified": c.is_verified()}
+                 for c in contacts],
+    })
+
+
+@curator_required
+def contact_create(request):
+    if request.method == "POST":
+        form = ResponsibleContactForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                services.save_contact(
+                    request.user, None, name=cd["name"],
+                    contact_type=cd["contact_type"],
+                    contact_value=cd["contact_value"],
+                    responsibility=cd["responsibility"],
+                    work_schedule=cd["work_schedule"],
+                    is_active=cd["is_active"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            messages.success(request, "Контакт сохранён.")
+            return redirect("exchange:contact_list")
+    else:
+        form = ResponsibleContactForm()
+    return render(request, "auth/form.html", {
+        "heading": "Новый контакт ответственного",
+        "form": form, "button": "Сохранить",
+    })
+
+
+@curator_required
+def contact_edit(request, pk):
+    contact = get_object_or_404(ResponsibleContact, pk=pk)
+    if request.method == "POST":
+        form = ResponsibleContactForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                services.save_contact(
+                    request.user, contact, name=cd["name"],
+                    contact_type=cd["contact_type"],
+                    contact_value=cd["contact_value"],
+                    responsibility=cd["responsibility"],
+                    work_schedule=cd["work_schedule"],
+                    verified_at=contact.verified_at,  # дату меняет только перепроверка
+                    is_active=cd["is_active"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            messages.success(request, "Контакт обновлён.")
+            return redirect("exchange:contact_list")
+    else:
+        form = ResponsibleContactForm(initial={
+            "name": contact.name, "responsibility": contact.responsibility,
+            "contact_type": contact.contact_type,
+            "contact_value": contact.contact_value,
+            "work_schedule": contact.work_schedule,
+            "is_active": contact.is_active,
+        })
+    return render(request, "auth/form.html", {
+        "heading": f"Контакт — {contact.name}",
+        "form": form, "button": "Сохранить",
+    })
+
+
+@require_POST
+@curator_required
+def contact_verify(request, pk):
+    contact = get_object_or_404(ResponsibleContact, pk=pk)
+    try:
+        services.mark_contact_verified(request.user, contact)
+    except (services.PermissionDenied_, ValueError) as e:
+        return _forbidden(request, str(e))
+    messages.success(request, "Проверка контакта отмечена.")
+    return redirect("exchange:contact_list")
+
+
+@curator_required
+def routing_list(request, route_pk):
+    route = get_object_or_404(ExchangeRoute, pk=route_pk)
+    routings = (HelpRouting.objects
+                .filter(route=route)
+                .select_related("category", "contact")
+                .order_by("is_archived", "priority", "id"))
+    return render(request, "exchange/routings.html", {
+        "route": route, "routings": routings,
+    })
+
+
+@curator_required
+def routing_create(request, route_pk):
+    route = get_object_or_404(ExchangeRoute, pk=route_pk, is_archived=False)
+    if request.method == "POST":
+        form = HelpRoutingForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                services.save_help_routing(
+                    request.user, None, route=route,
+                    category=cd["category"], contact=cd["contact"],
+                    first_steps=cd["first_steps"],
+                    priority=cd["priority"])
+            except (services.PermissionDenied_, ValueError) as e:
+                return _forbidden(request, str(e))
+            messages.success(request, "Правило сохранено.")
+            return redirect("exchange:routing_list", route_pk=route.pk)
+    else:
+        form = HelpRoutingForm()
+    return render(request, "auth/form.html", {
+        "heading": f"Новое правило помощи — {route.name}",
+        "form": form, "button": "Сохранить",
+    })
+
+
+@require_POST
+@curator_required
+def routing_archive(request, pk):
+    routing = get_object_or_404(HelpRouting, pk=pk)
+    try:
+        services.save_help_routing(
+            request.user, routing, route=routing.route,
+            category=routing.category, contact=routing.contact,
+            first_steps=routing.first_steps, priority=routing.priority,
+            is_archived=True)
+    except (services.PermissionDenied_, ValueError) as e:
+        return _forbidden(request, str(e))
+    messages.success(request, "Правило в архиве.")
+    return redirect("exchange:routing_list", route_pk=routing.route_id)
+
+
+# Поиск помощи для студента и buddy
+
+@login_required
+def help_page(request, participation_pk):
+    """Помощь по маршруту участия: категории, первые действия, контакты.
+
+    Доступ: студент-владелец участия, действующий buddy участия,
+    куратор. Резервный контакт — закреплённый куратор участия.
+    """
+    participation = get_object_or_404(
+        ExchangeParticipation.objects.select_related("route", "curator"),
+        pk=participation_pk)
+    user = request.user
+    allowed = (
+        is_active_curator(user)
+        or participation.student_id == user.id
+        or participation.buddy_assignments.filter(
+            buddy=user, ended_at__isnull=True).exists()
+    )
+    if not allowed:
+        return _forbidden(request)
+    entries = services.help_entries(
+        participation.route, curator=participation.curator)
+    return render(request, "exchange/help.html", {
+        "participation": participation,
+        "route": participation.route,
+        "entries": entries,
+    })
+
+
+@login_required
+def my_help(request):
+    """Студенческий вход в помощь: активное участие текущего студента."""
+    participation = (ExchangeParticipation.objects
+                     .filter(student=request.user, is_completed=False)
+                     .first())
+    if participation is None:
+        return _forbidden(
+            request, "У вас нет активного участия в обмене.")
+    return redirect("exchange:help_page", participation_pk=participation.pk)
