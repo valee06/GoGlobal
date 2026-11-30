@@ -228,3 +228,14 @@ __marimo__/
 # Django generated files
 staticfiles/
 media/
+
+# Local database backup
+goglobal_backup_before_migration_fix.sql
+*.backup.sql
+
+# Backup configuration and storage
+.env.backup
+backups/
+
+# Local source copies
+*.before-smtp-restore
