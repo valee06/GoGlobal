@@ -1,9 +1,10 @@
 from django import forms
 from django.utils import timezone
 
-from .models import ChecklistItem, ExchangeParticipation, ExchangeRoute, University
+from .models import (ChecklistItem, ExchangeParticipation, ExchangeRoute,
+                     Stage, University)
 
-from accounts.models import User
+from accounts.models import BuddyProfile, User
 
 
 class UniversityForm(forms.ModelForm):
@@ -133,6 +134,8 @@ class RouteForm(forms.ModelForm):
 
 
 class ChecklistItemForm(forms.ModelForm):
+    """Пункт чек-листа. В buddy_mode поле этапа скрыто — buddy
+    создаёт и редактирует только пункты этапа stay (этап неизменен)."""
     class Meta:
         model = ChecklistItem
         fields = ["title", "stage", "display_order"]
@@ -206,6 +209,20 @@ class ChecklistItemForm(forms.ModelForm):
                 )
 
         return cleaned
+    
+    def __init__(self, *args, buddy_mode=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if buddy_mode:
+            # этап buddy не выбирает и не меняет — всегда stay
+            del self.fields["stage"]
+
+    def save(self, commit=True):
+        item = super().save(commit=False)
+        if "stage" not in self.fields:
+            item.stage = Stage.STAY
+        if commit:
+            item.save()
+        return item
 
 
 class ParticipationForm(forms.ModelForm):
@@ -267,12 +284,32 @@ class ParticipationForm(forms.ModelForm):
 
 
 class AssignBuddyForm(forms.Form):
+    """для выбора доступны только активные подтверждённые buddy;
+    в подписи показываем язык и время ответа из профиля."""
     buddy = forms.ModelChoiceField(
         queryset=User.objects.filter(
             role=User.Role.BUDDY, is_approved=True, is_active=True),
         label="Buddy",
         empty_label="— выберите buddy —",
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["buddy"].label_from_instance = self._buddy_label
+
+    @staticmethod
+    def _buddy_label(buddy):
+        parts = [buddy.full_name.strip() or buddy.email]
+        try:
+            profile = buddy.buddy_profile
+        except BuddyProfile.DoesNotExist:
+            profile = None
+        if profile is not None:
+            if profile.language:
+                parts.append(profile.language)
+            if profile.responsible_time:
+                parts.append(profile.responsible_time)
+        return " — ".join(parts)
 
 
 # Персональные задачи 

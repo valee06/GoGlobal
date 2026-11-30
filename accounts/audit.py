@@ -14,6 +14,7 @@ ALLOWED_OPERATIONS = {
     "auth.approval_requested",
     "access.denied",
     "buddy.assign",
+    "buddy.end",
     "task.assign",
     "reminder.send",
     "reminder.failed",

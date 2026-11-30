@@ -44,19 +44,53 @@ PARTICIPATION_EDITABLE_FIELDS = {"route", "current_stage"}
 # Закрытые поля: student, curator задаются при создании; buddy — НИКОГДА,
 # назначение идёт только через BuddyAssignment (запрет прямого назначения).
 
+def buddy_has_active_ward_on_route(user, route_id):
+    """У buddy есть действующий подопечный на этом маршруте."""
+    return (is_active_buddy(user)
+            and user.assignments.filter(
+                ended_at__isnull=True,
+                participation__route_id=route_id,
+                participation__is_completed=False).exists())
+
+
+def can_create_shared_item(user, route):
+    """пункты создаёт куратор (любые) и buddy — только этапа stay на маршрутах своих действующих подопечных."""
+    if is_active_curator(user):
+        return True
+    return buddy_has_active_ward_on_route(user, route.pk)
+
+
+def can_edit_shared_item(user, item):
+    """Buddy редактирует только пункты этапа stay; после отзыва назначения
+    право сохраняется, только если есть другой действующий подопечный
+    этого маршрута."""
+    if is_active_curator(user):
+        return True
+    return (item.stage == Stage.STAY
+            and not item.is_archived
+            and buddy_has_active_ward_on_route(user, item.route_id))
+
+
 CHECKLIST_ITEM_EDITABLE_FIELDS = {"title", "stage", "display_order"}
 # route после создания закрыт: перенос пункта = архив + новый пункт.
+
+# buddy редактирует пункты этапа stay и не меняет их этап
+BUDDY_ITEM_EDITABLE_FIELDS = {"title", "display_order"}
 
 # персональные задачи 
 
 def can_view_task(user, task):
     """задачу читают студент-владелец, его куратор
     и действующий buddy. Студент и buddy видят только задачи текущего
-    этапа участия; куратор — все этапы своих студентов (история прогресса)."""
+    этапа участия; куратор — все этапы своих студентов (история прогресса).
+    Студенту с незаполненной анкетой задачи закрыты."""
     p = task.participation
     if not can_view_participation(user, p):
         return False
-    if user.role in (User.Role.STUDENT, User.Role.BUDDY):
+    if user.role == User.Role.STUDENT:
+        # незавершённая анкета блокирует и чтение, и прямые URL
+        return user.profile_complete and task.item.stage == p.current_stage
+    if user.role == User.Role.BUDDY:
         return task.item.stage == p.current_stage
     return True
 

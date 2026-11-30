@@ -53,8 +53,12 @@ def complete_exchange(user, participation):
 
 
 def assign_buddy(user, participation, buddy):
-    """единственный легальный путь назначить buddy.
+    """единственный путь назначить buddy.
 
+    Замена атомарна: прежнее назначение завершается и новое создаётся
+    в одной транзакции — при сбое новой записи прежнее остаётся
+    действующим. Повторное назначение того же buddy идемпотентно:
+    действующее назначение этой пары не дублируется.
     Прямое назначение через форму участия запрещено — только здесь.
     """
     if not can_edit_participation(user, participation):
@@ -62,20 +66,47 @@ def assign_buddy(user, participation, buddy):
     if not is_active_buddy(buddy):
         raise ValueError("Buddy должен быть одобренным активным пользователем с ролью buddy")
     with transaction.atomic():
+        # блокируем участие: параллельное назначение не создаст дубликат
+        participation = (ExchangeParticipation.objects
+                         .select_for_update().get(pk=participation.pk))
+        if participation.is_completed:
+            raise ValueError("Обмен завершён — назначение невозможно")
+        active = participation.buddy_assignments.filter(
+            ended_at__isnull=True).first()
+        if active is not None and active.buddy_id == buddy.pk:
+            return active  # повтор формы: действующее назначение не дублируем
         now = timezone.now()
-        participation.buddy_assignments.filter(ended_at__isnull=True).update(ended_at=now)
-        return BuddyAssignment.objects.create(
+        if active is not None:
+            active.ended_at = now
+            active.save(update_fields=["ended_at"])
+        assignment = BuddyAssignment.objects.create(
             participation=participation, buddy=buddy,
             assigned_by=user, assigned_at=now,
         )
-
+        record_domain_event(
+            operation="buddy.assign", object_type="participation",
+            result="success", actor_id=user.id, object_id=participation.pk,
+        )
+        return assignment
+    
 
 def end_assignment(user, assignment):
-    """завершение назначения с сохранением истории."""
+    """завершение назначения с сохранением истории.
+
+    Права buddy прекращаются со следующего запроса (проверки прав
+    читают назначения из базы). Повторное завершение безопасно.
+    """
     if not can_edit_participation(user, assignment.participation):
         raise PermissionDenied_("Нет права завершать это назначение")
+    if assignment.ended_at is not None:
+        return assignment  # уже завершено — повтор ничего не меняет
     assignment.ended_at = timezone.now()
     assignment.save(update_fields=["ended_at"])
+    record_domain_event(
+        operation="buddy.end", object_type="participation",
+        result="success", actor_id=user.id,
+        object_id=assignment.participation_id,
+    )
     return assignment
 
 
@@ -177,6 +208,8 @@ def tasks_for_participation(user, participation):
     только текущий этап; куратор — все этапы своих студентов."""
     if not can_view_participation(user, participation):
         raise PermissionDenied_("Нет права видеть задачи этого участия")
+    if user.role == User.Role.STUDENT and not user.profile_complete:
+        raise PermissionDenied_("Сначала заполните анкету в личном кабинете")
     qs = participation.tasks.filter(is_archived=False).select_related("item")
     if user.role in (User.Role.STUDENT, User.Role.BUDDY):
         qs = qs.filter(item__stage=participation.current_stage)
@@ -225,6 +258,8 @@ def submit_task(user, task, comment=""):
         raise PermissionDenied_(
             "Отметить выполнение может только студент, "
             "которому назначена задача")
+    if not user.profile_complete:
+        raise PermissionDenied_("Сначала заполните анкету в личном кабинете")
     with transaction.atomic():
         task = (PersonalTask.objects.select_for_update()
                 .select_related("item", "participation").get(pk=task.pk))

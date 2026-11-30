@@ -3,7 +3,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.decorators import curator_required
 from django.contrib.auth.decorators import login_required
-from accounts.models import StudentProfile, User
+from accounts.models import BuddyProfile, StudentProfile, User
 
 from . import services
 from .forms import (AssignBuddyForm, ChecklistItemForm, ParticipationForm,
@@ -11,8 +11,11 @@ from .forms import (AssignBuddyForm, ChecklistItemForm, ParticipationForm,
                     TaskReviewForm, TaskSubmitForm, UniversityForm)
 from .models import (BuddyAssignment, ChecklistItem, ExchangeParticipation,
                      ExchangeRoute, PersonalTask, TaskStatus, University)
-from .permissions import (can_assign_item, can_edit_participation,
-                          can_view_task, is_responsible_for_task)
+from .permissions import (buddy_has_active_ward_on_route, can_assign_item,
+                          can_create_shared_item, can_edit_participation,
+                          can_edit_shared_item, can_view_task,
+                          is_active_buddy, is_active_curator,
+                          is_responsible_for_task)
 
 from django.db.models import Prefetch
 from .models import Stage
@@ -185,18 +188,26 @@ def route_archive(request, pk):
 
 # Пункты чек-листа
 
-@curator_required
+@login_required
 def checklist_item_create(request, route_pk):
     route = get_object_or_404(
         ExchangeRoute,
         pk=route_pk,
         is_archived=False,
     )
+    # куратор — любые пункты;
+    # buddy — только этапа stay на маршрутах своих действующих подопечных
+    if not can_create_shared_item(request.user, route):
+        return _forbidden(request)
+    buddy_mode = not is_active_curator(request.user)
 
     item = ChecklistItem(route=route)
+    if buddy_mode:
+        item.stage = Stage.STAY
 
     if request.method == "POST":
-        form = ChecklistItemForm(request.POST, instance=item)
+        form = ChecklistItemForm(request.POST, instance=item,
+                                 buddy_mode=buddy_mode)
 
         if form.is_valid() and _save_checklist_item(form):
             messages.success(
@@ -205,7 +216,7 @@ def checklist_item_create(request, route_pk):
             )
             return redirect("exchange:route_detail", pk=route.pk)
     else:
-        form = ChecklistItemForm(instance=item)
+        form = ChecklistItemForm(instance=item, buddy_mode=buddy_mode)
 
     return render(
         request,
@@ -218,8 +229,7 @@ def checklist_item_create(request, route_pk):
         },
     )
 
-
-@curator_required
+@login_required
 def checklist_item_edit(request, pk):
     item = get_object_or_404(
         ChecklistItem.objects.select_related("route"),
@@ -227,9 +237,14 @@ def checklist_item_edit(request, pk):
         is_archived=False,
         route__is_archived=False,
     )
+    # buddy редактирует только пункты этапа stay маршрутов своих подопечных
+    if not can_edit_shared_item(request.user, item):
+        return _forbidden(request)
+    buddy_mode = not is_active_curator(request.user)
 
     if request.method == "POST":
-        form = ChecklistItemForm(request.POST, instance=item)
+        form = ChecklistItemForm(request.POST, instance=item,
+                                 buddy_mode=buddy_mode)
 
         if form.is_valid() and _save_checklist_item(form):
             messages.success(
@@ -241,7 +256,7 @@ def checklist_item_edit(request, pk):
                 pk=item.route_id,
             )
     else:
-        form = ChecklistItemForm(instance=item)
+        form = ChecklistItemForm(instance=item, buddy_mode=buddy_mode)
 
     return render(
         request,
@@ -476,7 +491,7 @@ def participation_advance_confirm(request, pk):
     )
 
 
-@curator_required
+@login_required
 def route_detail(request, pk):
     route = get_object_or_404(
         ExchangeRoute.objects.select_related(
@@ -486,6 +501,10 @@ def route_detail(request, pk):
         pk=pk,
         is_archived=False,
     )
+    # читают маршрут кураторы и buddy с действующим подопечным на нём
+    if not (is_active_curator(request.user)
+            or buddy_has_active_ward_on_route(request.user, route.pk)):
+        return _forbidden(request)
 
     items = route.checklist_items.filter(
         is_archived=False,
@@ -496,10 +515,15 @@ def route_detail(request, pk):
         "exchange/route_detail.html",
         {
             "route": route,
-            "items": items,
+            "item_rows": [
+                {"item": item,
+                 "can_edit": can_edit_shared_item(request.user, item)}
+                for item in items
+            ],
+            "can_add_item": can_create_shared_item(request.user, route),
+            "can_archive_items": is_active_curator(request.user),
         },
     )
-
 
 def _save_checklist_item(form):
     try:
@@ -579,6 +603,9 @@ def my_task_list(request):
     if p is None:
         return render(request, "exchange/tasks.html",
                       {"participation": None, "tasks": []})
+    # незаполненная анкета закрывает задачи — ведём в анкету
+    if not request.user.profile_complete:
+        return redirect("profile_student")
     try:
         tasks = services.tasks_for_participation(request.user, p)
     except services.PermissionDenied_:
@@ -745,3 +772,53 @@ def task_review(request, pk):
         "submit_form": TaskSubmitForm(),
         "review_form": form,
     })
+
+
+@login_required
+def my_buddy(request):
+    """страница «Мой Buddy» студента.
+
+    Показывает только действующее назначение. Если buddy
+    нет или он недоступен — причину и контакт куратора при наличии.
+    """
+    if request.user.role != User.Role.STUDENT:
+        return redirect("home")
+    p = (request.user.participations
+         .filter(is_completed=False)
+         .select_related("route", "curator").first())
+    buddy = None
+    profile = None
+    reason = None
+    if p is None:
+        reason = "У вас пока нет активного участия в обмене."
+    else:
+        assignment = (p.buddy_assignments
+                      .filter(ended_at__isnull=True)
+                      .select_related("buddy").first())
+        if assignment is None:
+            reason = "Buddy пока не назначен — куратор назначит его до отъезда."
+        elif not is_active_buddy(assignment.buddy):
+            reason = "Назначенный buddy сейчас недоступен."
+        else:
+            buddy = assignment.buddy
+            profile = BuddyProfile.objects.filter(user=buddy).first()
+    return render(request, "exchange/my_buddy.html", {
+        "participation": p,
+        "buddy": buddy,
+        "profile": profile,
+        "reason": reason,
+        "curator": p.curator if p is not None else None,
+    })
+
+
+@login_required
+def buddy_wards(request):
+    """buddy видит своих действующих подопечных."""
+    if not is_active_buddy(request.user):
+        return _forbidden(request)
+    wards = (request.user.assignments
+             .filter(ended_at__isnull=True,
+                     participation__is_completed=False)
+             .select_related("participation__student",
+                             "participation__route"))
+    return render(request, "exchange/buddy_wards.html", {"wards": wards})

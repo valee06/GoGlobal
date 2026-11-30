@@ -89,6 +89,64 @@
     </nav>
   {% endif %}
 
+  {% if user.role == "student" %}
+    <nav
+      class="auth-navigation"
+      aria-label="{% if ui_language == 'en' %}Student actions{% else %}Действия студента{% endif %}"
+    >
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:my_tasks' %}"
+      >
+        {% if ui_language == "en" %}
+          My tasks
+        {% else %}
+          Мои задачи
+        {% endif %}
+      </a>
+
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:my_buddy' %}"
+      >
+        {% if ui_language == "en" %}
+          My Buddy
+        {% else %}
+          Мой Buddy
+        {% endif %}
+      </a>
+    </nav>
+  {% endif %}
+
+  {% if user.role == "buddy" and user.is_approved %}
+    <nav
+      class="auth-navigation"
+      aria-label="{% if ui_language == 'en' %}Buddy actions{% else %}Действия buddy{% endif %}"
+    >
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:buddy_wards' %}"
+      >
+        {% if ui_language == "en" %}
+          My exchange students
+        {% else %}
+          Мои подопечные
+        {% endif %}
+      </a>
+
+      <a
+        class="secondary-button"
+        href="{% url 'profile_buddy' %}"
+      >
+        {% if ui_language == "en" %}
+          My profile
+        {% else %}
+          Мой профиль
+        {% endif %}
+      </a>
+    </nav>
+  {% endif %}
+
   <div class="auth-navigation">
     <form method="post" action="{% url 'auth:logout' %}">
       {% csrf_token %}

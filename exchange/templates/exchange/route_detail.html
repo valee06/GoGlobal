@@ -26,43 +26,48 @@
     Общие пункты сгруппированы по этапам обмена.
     На их основе формируются персональные задачи студентов.
   </p>
-
-  <a
-    class="secondary-button"
-    href="{% url 'exchange:item_create' route.pk %}"
-  >
-    Добавить пункт
-  </a>
+  {% if can_add_item %}
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:item_create' route.pk %}"
+    >
+      Добавить пункт
+    </a>
+  {% endif %}
 
   <ul class="catalog-list">
-    {% for item in items %}
+    {% for row in item_rows %}
       <li class="catalog-item">
         <p class="field-help">
-          {{ item.get_stage_display }}
+          {{ row.item.get_stage_display }}
         </p>
 
-        <h3 class="catalog-name">{{ item.title }}</h3>
+        <h3 class="catalog-name">{{ row.item.title }}</h3>
 
         <p class="field-help">
-          Порядок внутри этапа: {{ item.display_order }}
+          Порядок внутри этапа: {{ row.item.display_order }}
         </p>
 
-        <a
-          class="secondary-button"
-          href="{% url 'exchange:item_edit' item.pk %}"
-          aria-label="Редактировать пункт {{ item.title }}"
-        >
-          Редактировать
-        </a>
-                <div class="auth-navigation">
+        {% if row.can_edit %}
           <a
             class="secondary-button"
-            href="{% url 'exchange:item_archive_confirm' item.pk %}"
-            aria-label="Архивировать пункт {{ item.title }}"
+            href="{% url 'exchange:item_edit' row.item.pk %}"
+            aria-label="Редактировать пункт {{ row.item.title }}"
           >
-            Архивировать
+            Редактировать
           </a>
-        </div>
+        {% endif %}
+        {% if can_archive_items %}
+          <div class="auth-navigation">
+            <a
+              class="secondary-button"
+              href="{% url 'exchange:item_archive_confirm' row.item.pk %}"
+              aria-label="Архивировать пункт {{ row.item.title }}"
+            >
+              Архивировать
+            </a>
+          </div>
+        {% endif %}
       </li>
     {% empty %}
       <li class="catalog-empty">
@@ -76,12 +81,21 @@
   </ul>
 
   <nav class="auth-navigation" aria-label="Навигация">
-    <a
-      class="secondary-button"
-      href="{% url 'exchange:route_list' %}"
-    >
-      К списку маршрутов
-    </a>
+    {% if can_archive_items %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:route_list' %}"
+      >
+        К списку маршрутов
+      </a>
+    {% else %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:buddy_wards' %}"
+      >
+        К моим подопечным
+      </a>
+    {% endif %}
 
     <a class="secondary-button" href="{% url 'home' %}">
       В кабинет

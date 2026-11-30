@@ -10,10 +10,10 @@ from django.utils.translation import gettext as _
 
 from .emails import MailResult, MailSendError, send_approval_request
 from .audit import record_domain_event
-from .forms import (EmailCodeForm, LoginForm, ResetConfirmForm,
-                    ResetRequestForm, StaffRegistrationForm,
+from .forms import (BuddyProfileForm, EmailCodeForm, LoginForm,
+                    ResetConfirmForm, ResetRequestForm, StaffRegistrationForm,
                     StudentProfileForm, StudentRegistrationForm)
-from .models import OneTimeCode, User, Invitation, StudentProfile
+from .models import BuddyProfile, OneTimeCode, User, Invitation, StudentProfile
 from .services import (kill_user_sessions, login_locked,
                        register_login_failure, reset_login_failures)
 
@@ -580,6 +580,42 @@ def profile_student(request):
         form = StudentProfileForm(initial={"full_name": user.full_name})
     return render(request, "auth/form.html",
                   {"form": form, "heading": "Анкета студента", "button": "Сохранить"})
+
+
+@login_required
+def profile_buddy(request):
+    """Профиль buddy: контакт, язык, график и границы роли.
+
+    Эти сведения студент видит на странице «Мой Buddy».
+    """
+    user = request.user
+    if user.role != User.Role.BUDDY:
+        return redirect("home")
+    profile, _ = BuddyProfile.objects.get_or_create(user=user)
+    if request.method == "POST":
+        form = BuddyProfileForm(request.POST)
+        if form.is_valid():
+            user.full_name = form.cleaned_data["full_name"]
+            user.save(update_fields=["full_name"])
+            for field in ("contact_type", "contact_value", "language",
+                          "responsible_time", "role_boundaries"):
+                setattr(profile, field, form.cleaned_data[field])
+            profile.save(update_fields=[
+                "contact_type", "contact_value", "language",
+                "responsible_time", "role_boundaries"])
+            return redirect("home")
+    else:
+        form = BuddyProfileForm(initial={
+            "full_name": user.full_name,
+            "contact_type": profile.contact_type,
+            "contact_value": profile.contact_value,
+            "language": profile.language,
+            "responsible_time": profile.responsible_time,
+            "role_boundaries": profile.role_boundaries,
+        })
+    return render(request, "auth/form.html",
+                  {"form": form, "heading": "Профиль buddy",
+                   "button": "Сохранить"})
 
 
 def pending(request):

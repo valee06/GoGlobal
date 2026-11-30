@@ -7,9 +7,10 @@ from .models import (BuddyAssignment, ExchangeParticipation, ExchangeRoute,
 from .services import assign_buddy
 
 
-def user(email, role, approved=True):
+def user(email, role, approved=True, full_name="Тестовый Пользователь"):
     return User.objects.create_user(
-        email=email, password="Passw0rd!", role=role, is_approved=approved)
+        email=email, password="Passw0rd!", role=role, is_approved=approved,
+        full_name=full_name)
 
 
 class ConstraintTests(TestCase):
@@ -97,12 +98,13 @@ from unittest.mock import patch
 from django.core import mail
 from django.utils import timezone
 
-from accounts.models import AuditEvent
+from accounts.models import AuditEvent, BuddyProfile
 from .models import ChecklistItem, PersonalTask, TaskStatus
-from .permissions import can_view_task
+from .permissions import (can_create_shared_item, can_edit_shared_item,
+                          can_view_task)
 from .services import (PermissionDenied_, advance_stage, assign_task,
-                       review_task, set_task_deadline, stage_progress,
-                       submit_task, tasks_for_participation)
+                       end_assignment, review_task, set_task_deadline,
+                       stage_progress, submit_task, tasks_for_participation)
 
 
 class PersonalTaskTests(TestCase):
@@ -823,3 +825,285 @@ class StageProgressTests(TestCase):
         # студенту показываются только задачи stay (пока пусто)
         self.assertEqual(
             list(tasks_for_participation(self.student, self.p)), [])
+        
+
+class BuddyLifecycleTests(TestCase):
+    """назначение, замена, завершение buddy."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.item_stay = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.STAY, title="Регистрация", display_order=1)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.b1 = user("b1@ex.com", User.Role.BUDDY)
+        self.b2 = user("b2@ex.com", User.Role.BUDDY)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+
+    def test_reassign_same_buddy_is_idempotent(self):
+        a1 = assign_buddy(self.curator, self.p, self.b1)
+        a2 = assign_buddy(self.curator, self.p, self.b1)  # повтор формы
+        self.assertEqual(a1.pk, a2.pk)
+        self.assertEqual(BuddyAssignment.objects.count(), 1)
+        self.assertIsNone(a2.ended_at)
+
+    def test_replacement_is_atomic_on_failure(self):
+        """Сбой создания нового назначения сохраняет прежнее действующим."""
+        a1 = assign_buddy(self.curator, self.p, self.b1)
+        with patch("exchange.services.BuddyAssignment.objects.create",
+                   side_effect=RuntimeError("db down")):
+            with self.assertRaises(RuntimeError):
+                assign_buddy(self.curator, self.p, self.b2)
+        a1.refresh_from_db()
+        self.assertIsNone(a1.ended_at)  # прежнее назначение действует
+        self.assertEqual(
+            BuddyAssignment.objects.filter(
+                participation=self.p, ended_at__isnull=True).count(), 1)
+
+    def test_end_assignment_idempotent_and_audited(self):
+        a1 = assign_buddy(self.curator, self.p, self.b1)
+        end_assignment(self.curator, a1)
+        ended_at = a1.ended_at
+        end_assignment(self.curator, a1)  # повтор безопасен
+        a1.refresh_from_db()
+        self.assertEqual(a1.ended_at, ended_at)
+        self.assertEqual(
+            AuditEvent.objects.filter(operation="buddy.assign").count(), 1)
+        self.assertEqual(
+            AuditEvent.objects.filter(operation="buddy.end").count(), 1)
+
+    def test_ended_at_not_before_assigned_at(self):
+        a1 = assign_buddy(self.curator, self.p, self.b1)
+        end_assignment(self.curator, a1)
+        self.assertGreaterEqual(a1.ended_at, a1.assigned_at)
+
+    def test_rights_revoked_on_next_request(self):
+        """TC-34-02: buddy открыл форму, назначение завершили — операция
+        отклоняется по актуальным правам."""
+        a1 = assign_buddy(self.curator, self.p, self.b1)
+        self.p.current_stage = Stage.STAY
+        self.p.save(update_fields=["current_stage"])
+        task, _ = assign_task(self.b1, self.p, self.item_stay)
+        submit_task(self.student, task)
+        end_assignment(self.curator, a1)
+        # buddy повторно отправляет сохранённую форму — уже без прав
+        with self.assertRaises(PermissionDenied_):
+            review_task(self.b1, task, approve=True)
+
+    def test_historical_reviewer_survives_stage_change(self):
+        """reviewed_by задачи этапа 2 остаётся buddy после
+        перехода на этап 3 и завершения назначения."""
+        a1 = assign_buddy(self.curator, self.p, self.b1)
+        self.p.current_stage = Stage.STAY
+        self.p.save(update_fields=["current_stage"])
+        task, _ = assign_task(self.b1, self.p, self.item_stay)
+        submit_task(self.student, task)
+        review_task(self.b1, PersonalTask.objects.get(pk=task.pk), approve=True)
+        advance_stage(self.curator, self.p)   # -> return
+        end_assignment(self.curator, a1)
+        task.refresh_from_db()
+        self.assertEqual(task.status, TaskStatus.CONFIRMED)
+        self.assertEqual(task.reviewed_by, self.b1)  # автор решения сохранён
+        self.assertTrue(task.is_archived)
+
+    def test_cannot_assign_to_completed_participation(self):
+        self.p.is_completed = True
+        self.p.save(update_fields=["is_completed"])
+        with self.assertRaises((PermissionDenied_, ValueError)):
+            assign_buddy(self.curator, self.p, self.b1)
+
+    def test_cannot_assign_inactive_or_unapproved_buddy(self):
+        inactive = user("bi@ex.com", User.Role.BUDDY)
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+        unapproved = user("bu@ex.com", User.Role.BUDDY, approved=False)
+        for bad in (inactive, unapproved):
+            with self.assertRaises(ValueError):
+                assign_buddy(self.curator, self.p, bad)
+
+
+class MyBuddyPageTests(TestCase):
+    """страница «Мой Buddy» студента."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+
+    def test_shows_current_buddy_with_profile(self):
+        BuddyProfile.objects.create(
+            user=self.buddy, contact_type="Telegram",
+            contact_value="@buddy", language="RU/EN",
+            responsible_time="будни 10:00–19:00",
+            role_boundaries="Быт и адаптация, документы — куратор")
+        assign_buddy(self.curator, self.p, self.buddy)
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/my-buddy/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["buddy"], self.buddy)
+        self.assertContains(response, "@buddy")
+        self.assertContains(response, "будни 10:00–19:00")
+
+    def test_shows_new_buddy_after_replacement(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        b2 = user("b2@ex.com", User.Role.BUDDY)
+        assign_buddy(self.curator, self.p, b2)
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/my-buddy/")
+        self.assertEqual(response.context["buddy"], b2)  # не завершённый 201
+
+    def test_no_buddy_shows_reason_and_curator_contact(self):
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/my-buddy/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context["buddy"])
+        self.assertContains(response, "не назначен")
+        self.assertContains(response, self.curator.email)
+
+    def test_inactive_buddy_shows_unavailable(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        self.buddy.is_active = False
+        self.buddy.save(update_fields=["is_active"])
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/my-buddy/")
+        self.assertIsNone(response.context["buddy"])
+        self.assertContains(response, "недоступен")
+        self.assertContains(response, self.curator.email)
+
+
+class SharedItemBuddyRightsTests(TestCase):
+    """buddy правит пункты этапа stay маршрутов подопечных."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.u3 = University.objects.create(name="Вуз В")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.other_route = ExchangeRoute.objects.create(
+            name="А—В", from_university=self.u1, to_university=self.u3)
+        self.item_prep = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.PREPARATION, title="Паспорт", display_order=1)
+        self.item_stay = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.STAY, title="Регистрация", display_order=1)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        self.student = user("s@ex.com", User.Role.STUDENT)
+        self.buddy = user("b@ex.com", User.Role.BUDDY)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+
+    def test_buddy_edits_stay_item_on_ward_route(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        self.assertTrue(can_edit_shared_item(self.buddy, self.item_stay))
+        self.assertTrue(can_create_shared_item(self.buddy, self.route))
+
+    def test_buddy_cannot_touch_prep_item_or_foreign_route(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        self.assertFalse(can_edit_shared_item(self.buddy, self.item_prep))
+        self.assertFalse(can_create_shared_item(self.buddy, self.other_route))
+
+    def test_buddy_create_forces_stay_stage(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        self.client.force_login(self.buddy)
+        response = self.client.post(
+            f"/exchange/routes/{self.route.pk}/items/create/",
+            {"title": "Симка", "stage": Stage.PREPARATION,  # попытка подмены
+             "display_order": 5})
+        self.assertEqual(response.status_code, 302)
+        item = ChecklistItem.objects.get(title="Симка")
+        self.assertEqual(item.stage, Stage.STAY)  # этап не подменить
+
+    def test_rights_end_with_assignment(self):
+        a1 = assign_buddy(self.curator, self.p, self.buddy)
+        end_assignment(self.curator, a1)
+        self.assertFalse(can_edit_shared_item(self.buddy, self.item_stay))
+
+    def test_rights_stay_with_another_ward_on_same_route(self):
+        """право сохраняется при другом действующем подопечном
+        этого маршрута."""
+        student2 = user("s2@ex.com", User.Role.STUDENT)
+        p2 = ExchangeParticipation.objects.create(
+            student=student2, curator=self.curator, route=self.route)
+        a1 = assign_buddy(self.curator, self.p, self.buddy)
+        assign_buddy(self.curator, p2, self.buddy)
+        end_assignment(self.curator, a1)  # первый подопечный снят
+        self.assertTrue(can_edit_shared_item(self.buddy, self.item_stay))
+
+    def test_buddy_sees_route_detail_but_not_archive(self):
+        assign_buddy(self.curator, self.p, self.buddy)
+        self.client.force_login(self.buddy)
+        response = self.client.get(f"/exchange/routes/{self.route.pk}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Регистрация")
+        self.assertNotContains(response, "Архивировать")
+
+    def test_buddy_cannot_open_foreign_route(self):
+        self.client.force_login(self.buddy)
+        response = self.client.get(f"/exchange/routes/{self.route.pk}/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_buddy_wards_page_lists_only_active(self):
+        a1 = assign_buddy(self.curator, self.p, self.buddy)
+        student2 = user("s2@ex.com", User.Role.STUDENT)
+        p2 = ExchangeParticipation.objects.create(
+            student=student2, curator=self.curator, route=self.other_route)
+        assign_buddy(self.curator, p2, self.buddy)
+        end_assignment(self.curator, a1)
+        self.client.force_login(self.buddy)
+        response = self.client.get("/exchange/wards/")
+        wards = [w.participation_id for w in response.context["wards"]]
+        self.assertEqual(wards, [p2.pk])
+
+
+class ProfileGateTests(TestCase):
+    """незаполненная анкета закрывает задачи студента."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.item = ChecklistItem.objects.create(
+            route=self.route, stage=Stage.PREPARATION, title="Паспорт", display_order=1)
+        self.curator = user("c@ex.com", User.Role.CURATOR)
+        # анкета не заполнена: full_name пуст
+        self.student = user("s@ex.com", User.Role.STUDENT, full_name="")
+        self.student.email_verified = True
+        self.student.save(update_fields=["email_verified"])
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+        self.task, _ = assign_task(self.curator, self.p, self.item)
+
+    def test_task_list_redirects_to_profile(self):
+        self.client.force_login(self.student)
+        response = self.client.get("/exchange/tasks/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/profile/student/", response.url)
+
+    def test_direct_task_url_denied(self):
+        self.client.force_login(self.student)
+        response = self.client.get(f"/exchange/tasks/{self.task.pk}/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_submit_denied(self):
+        with self.assertRaises(PermissionDenied_):
+            submit_task(self.student, self.task)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.status, TaskStatus.PENDING)
+
+    def test_completed_profile_restores_access(self):
+        self.student.full_name = "Иван Студентов"
+        self.student.save(update_fields=["full_name"])
+        self.client.force_login(self.student)
+        response = self.client.get(f"/exchange/tasks/{self.task.pk}/")
+        self.assertEqual(response.status_code, 200)

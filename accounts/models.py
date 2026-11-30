@@ -66,9 +66,16 @@ class StudentProfile(models.Model):
 
 
 class BuddyProfile(models.Model):
+    """Профиль buddy: согласованные контакт и границы роли."""
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="buddy_profile"
     )
+    contact_type = models.CharField("способ связи", max_length=50, blank=True)
+    contact_value = models.CharField("контакт", max_length=150, blank=True)
+    language = models.CharField("язык общения", max_length=50, blank=True)
+    responsible_time = models.CharField(
+        "время ответа / график", max_length=150, blank=True)
+    role_boundaries = models.TextField("границы роли", blank=True)
 
 
 class CuratorProfile(models.Model):

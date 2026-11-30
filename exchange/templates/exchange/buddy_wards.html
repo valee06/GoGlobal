@@ -1,0 +1,63 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Мои подопечные — GoGlobal{% endblock %}
+
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="wards-heading">
+  <h1 id="wards-heading" class="auth-heading">Мои подопечные</h1>
+
+  <p class="auth-message">
+    Студенты, закреплённые за вами действующими назначениями.
+    На этапе пребывания вы назначаете и проверяете их задачи.
+  </p>
+
+  <ul class="catalog-list">
+    {% for ward in wards %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">
+          {{ ward.participation.student.full_name|default:ward.participation.student.email }}
+        </h2>
+
+        <dl class="catalog-details">
+          <div>
+            <dt>Маршрут</dt>
+            <dd>{{ ward.participation.route.name }}</dd>
+          </div>
+          <div>
+            <dt>Этап</dt>
+            <dd>{{ ward.participation.get_current_stage_display }}</dd>
+          </div>
+          <div>
+            <dt>Назначен с</dt>
+            <dd>{{ ward.assigned_at|date:"d.m.Y" }}</dd>
+          </div>
+        </dl>
+
+        <a
+          class="secondary-button"
+          href="{% url 'exchange:participation_tasks' ward.participation.pk %}"
+        >
+          Задачи студента
+        </a>
+        <a
+          class="secondary-button"
+          href="{% url 'exchange:route_detail' ward.participation.route.pk %}"
+        >
+          Чек-лист маршрута
+        </a>
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <p class="catalog-name">Подопечных пока нет</p>
+        <p>Куратор назначит вам студентов.</p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="auth-navigation" aria-label="Навигация">
+    <a class="secondary-button" href="{% url 'home' %}">
+      В кабинет
+    </a>
+  </nav>
+</section>
+{% endblock %}
