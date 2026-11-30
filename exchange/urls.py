@@ -55,6 +55,11 @@ urlpatterns = [
     path("assignments/<int:pk>/end/", views.end_assignment_view, name="end_assignment"),
     path("my-buddy/", views.my_buddy, name="my_buddy"),
     path("wards/", views.buddy_wards, name="buddy_wards"),
+        path(
+        "assignments/<int:pk>/end/confirm/",
+        views.end_assignment_confirm,
+        name="end_assignment_confirm",
+    ),
 
     # Персональные задачи
     path("tasks/", views.my_task_list, name="my_tasks"),
@@ -64,6 +69,11 @@ urlpatterns = [
     path("tasks/<int:pk>/deadline/", views.task_deadline_edit, name="task_deadline"),
     path("tasks/<int:pk>/submit/", views.task_submit, name="task_submit"),
     path("tasks/<int:pk>/review/", views.task_review, name="task_review"),
+        path(
+        "tasks/review-queue/",
+        views.task_review_queue,
+        name="task_review_queue",
+    ),
 
     # Инструкции маршрута (куратор)
     path("instructions/", views.instruction_list, name="instruction_list"),

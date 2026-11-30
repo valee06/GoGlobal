@@ -147,17 +147,21 @@
     </nav>
   {% endif %}
 
-  <div class="auth-navigation">
-    <form method="post" action="{% url 'auth:logout' %}">
-      {% csrf_token %}
-      <button class="secondary-button" type="submit">
+  {% if user.is_approved %}
+  {% if user.role == "curator" or user.role == "buddy" %}
+    <nav class="auth-navigation">
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:task_review_queue' %}"
+      >
         {% if ui_language == "en" %}
-          Log out
+          Tasks to review
         {% else %}
-          Выйти
+          Очередь проверки задач
         {% endif %}
-      </button>
-    </form>
-  </div>
+      </a>
+    </nav>
+  {% endif %}
+{% endif %}
 </section>
 {% endblock %}

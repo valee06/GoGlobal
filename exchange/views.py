@@ -305,6 +305,17 @@ def student_list(request):
         ExchangeParticipation.objects
         .filter(is_completed=False)
         .select_related("route")
+        .prefetch_related(
+            Prefetch(
+                "buddy_assignments",
+                queryset=(
+                    BuddyAssignment.objects
+                    .filter(ended_at__isnull=True)
+                    .select_related("buddy")
+                ),
+                to_attr="ui_buddy_assignments",
+            )
+        )
     )
 
     profiles = (
@@ -321,6 +332,13 @@ def student_list(request):
         )
         .order_by("user__email")
     )
+
+    for profile in profiles:
+        for participation in profile.user.active_participations:
+            participation.ui_progress = _progress_rows(
+                participation,
+                Stage.values,
+            )   
 
     return render(
         request,
@@ -670,6 +688,10 @@ def task_detail(request, pk):
 
 @login_required
 def task_assign(request, participation_pk):
+    english = getattr(request, "ui_language", "ru") == "en"
+
+    # Дальше существующий код функции.
+    
     """назначение задач по пунктам текущего этапа. Повтор безопасен.
 
     Доступно ответственному за текущий этап.
@@ -704,10 +726,21 @@ def task_assign(request, participation_pk):
             return redirect("exchange:participation_tasks", pk=p.pk)
     else:
         form = TaskAssignForm(items=applicable)
-    return render(request, "auth/form.html", {
-        "heading": f"Назначить задачи — {p.student.email}",
-        "form": form, "button": "Назначить",
-    })
+
+    return render(
+        request,
+        "auth/form.html",
+        {
+            "heading": (
+                f"Assign tasks — {p.student.email}"
+                if english
+                else f"Назначить задачи — {p.student.email}"
+            ),
+            "form": form,
+            "button": "Assign tasks" if english else "Назначить",
+            "task_participation": p,
+        },
+    )
 
 
 @login_required
@@ -817,15 +850,33 @@ def my_buddy(request):
 
 @login_required
 def buddy_wards(request):
-    """buddy видит своих действующих подопечных."""
     if not is_active_buddy(request.user):
         return _forbidden(request)
-    wards = (request.user.assignments
-             .filter(ended_at__isnull=True,
-                     participation__is_completed=False)
-             .select_related("participation__student",
-                             "participation__route"))
-    return render(request, "exchange/buddy_wards.html", {"wards": wards})
+
+    wards = (
+        request.user.assignments
+        .filter(
+            ended_at__isnull=True,
+            participation__is_completed=False,
+        )
+        .select_related(
+            "participation__student",
+            "participation__route",
+        )
+        .order_by("participation__student__email")
+    )
+
+    for ward in wards:
+        ward.ui_progress = _progress_rows(
+            ward.participation,
+            [ward.participation.current_stage],
+        )
+
+    return render(
+        request,
+        "exchange/buddy_wards.html",
+        {"wards": wards},
+    )
 
 
 
@@ -1215,3 +1266,77 @@ def my_help(request):
         return _forbidden(
             request, "У вас нет активного участия в обмене.")
     return redirect("exchange:help_page", participation_pk=participation.pk)
+
+
+@login_required
+def task_review_queue(request):
+    from django.db.models import F
+
+    user = request.user
+
+    if not (is_active_curator(user) or is_active_buddy(user)):
+        return _forbidden(request)
+
+    candidates = (
+        PersonalTask.objects
+        .filter(
+            status=TaskStatus.AWAITING_CONFIRMATION,
+            is_archived=False,
+            participation__is_completed=False,
+            item__stage=F("participation__current_stage"),
+        )
+        .select_related(
+            "item",
+            "participation",
+            "participation__student",
+            "participation__route",
+        )
+    )
+
+    if user.role == User.Role.CURATOR:
+        candidates = candidates.filter(
+            participation__curator=user,
+        )
+    else:
+        candidates = candidates.filter(
+            participation__buddy_assignments__buddy=user,
+            participation__buddy_assignments__ended_at__isnull=True,
+        ).distinct()
+
+    tasks = [
+        task
+        for task in candidates.order_by("submitted_at", "pk")
+        if can_view_task(user, task)
+        and is_responsible_for_task(user, task)
+    ]
+
+    return render(
+        request,
+        "exchange/task_review_queue.html",
+        {"tasks": tasks},
+    )
+
+
+@curator_required
+def end_assignment_confirm(request, pk):
+    assignment = get_object_or_404(
+        BuddyAssignment.objects.select_related(
+            "buddy",
+            "participation",
+            "participation__student",
+        ),
+        pk=pk,
+        ended_at__isnull=True,
+    )
+
+    if not can_edit_participation(
+        request.user,
+        assignment.participation,
+    ):
+        return _forbidden(request)
+
+    return render(
+        request,
+        "exchange/end_assignment_confirm.html",
+        {"assignment": assignment},
+    )

@@ -324,25 +324,54 @@ class AwareDateTimeField(forms.DateTimeField):
 
 
 class TaskAssignForm(forms.Form):
-    """назначение задач по пунктам чек-листа текущего этапа.
-
-    Один срок применяется ко всем выбранным пунктам; персональные сроки
-    затем правятся на странице каждой задачи.
-    """
     items = forms.ModelMultipleChoiceField(
-        queryset=ChecklistItem.objects.none(), label="Пункты чек-листа",
-        widget=forms.CheckboxSelectMultiple)
+        queryset=ChecklistItem.objects.none(),
+        label="Пункты чек-листа",
+        widget=forms.CheckboxSelectMultiple,
+    )
+
     due_at = AwareDateTimeField(
-        required=False, label="Срок (необязательно)",
+        required=False,
+        label="Срок — необязательно",
         widget=forms.DateTimeInput(
-            attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+            attrs={"type": "datetime-local"},
+            format="%Y-%m-%dT%H:%M",
+        ),
         help_text="Без срока напоминания по задаче не планируются.",
     )
 
     def __init__(self, *args, items=None, **kwargs):
+        from django.utils.translation import get_language
+
         super().__init__(*args, **kwargs)
+
         if items is not None:
             self.fields["items"].queryset = items
+
+        english = (get_language() or "ru").startswith("en")
+
+        self.fields["items"].error_messages.update({
+            "required": (
+                "Select at least one checklist item."
+                if english
+                else "Выберите хотя бы один пункт чек-листа."
+            ),
+            "invalid_choice": (
+                "One of the selected items is unavailable. Reload the page."
+                if english
+                else "Один из выбранных пунктов недоступен. Обновите страницу."
+            ),
+        })
+
+        if english:
+            self.fields["items"].label = "Checklist items"
+            self.fields["due_at"].label = "Deadline — optional"
+            self.fields["due_at"].help_text = (
+                "No task reminders are scheduled without a deadline."
+            )
+            self.fields["due_at"].error_messages["invalid"] = (
+                "Enter a valid date and time."
+            )
 
 
 class TaskDeadlineForm(forms.Form):
@@ -363,22 +392,65 @@ class TaskSubmitForm(forms.Form):
 
 
 class TaskReviewForm(forms.Form):
-    """решение ответственного по задаче на проверке."""
-    DECISIONS = (("confirm", "Подтвердить"),
-                 ("revise", "Вернуть на доработку"))
+    DECISIONS = (
+        ("confirm", "Подтвердить"),
+        ("revise", "Вернуть на доработку"),
+    )
+
     decision = forms.ChoiceField(
-        choices=DECISIONS, label="Решение", widget=forms.RadioSelect)
+        choices=DECISIONS,
+        label="Решение",
+        widget=forms.RadioSelect,
+    )
+
     comment = forms.CharField(
-        required=False, label="Комментарий",
+        required=False,
+        label="Комментарий",
         widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="При возврате на доработку укажите причину.")
+        help_text="При возврате на доработку укажите причину.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        from django.utils.translation import get_language
+
+        super().__init__(*args, **kwargs)
+
+        english = (get_language() or "ru").startswith("en")
+
+        self.revision_required_message = (
+            "Explain what the student needs to revise."
+            if english
+            else "Укажите причину возврата на доработку."
+        )
+
+        if english:
+            self.fields["decision"].label = "Decision"
+            self.fields["decision"].choices = (
+                ("confirm", "Confirm"),
+                ("revise", "Return for revision"),
+            )
+            self.fields["decision"].error_messages.update({
+                "required": "Select a decision.",
+                "invalid_choice": "Select one of the available decisions.",
+            })
+
+            self.fields["comment"].label = "Comment"
+            self.fields["comment"].help_text = (
+                "A reason is required when returning a task for revision."
+            )
 
     def clean(self):
         cleaned = super().clean()
-        if (cleaned.get("decision") == "revise"
-                and not (cleaned.get("comment") or "").strip()):
+
+        if (
+            cleaned.get("decision") == "revise"
+            and not (cleaned.get("comment") or "").strip()
+        ):
             self.add_error(
-                "comment", "Укажите причину возврата на доработку")
+                "comment",
+                self.revision_required_message,
+            )
+
         return cleaned
     
 

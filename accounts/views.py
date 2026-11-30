@@ -613,10 +613,18 @@ def profile_buddy(request):
             "responsible_time": profile.responsible_time,
             "role_boundaries": profile.role_boundaries,
         })
-    return render(request, "auth/form.html",
-                  {"form": form, "heading": "Профиль buddy",
-                   "button": "Сохранить"})
+    english = getattr(request, "ui_language", "ru") == "en"
 
+    return render(
+        request,
+        "auth/form.html",
+        {
+            "form": form,
+            "heading": "My profile" if english else "Профиль buddy",
+            "button": "Save" if english else "Сохранить",
+            "is_buddy_profile": True,
+        },
+    )
 
 def pending(request):
     user_id = request.session.get("pending_approval_user_id")

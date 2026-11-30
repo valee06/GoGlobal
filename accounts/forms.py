@@ -182,20 +182,83 @@ class StudentProfileForm(forms.Form):
 
 
 class BuddyProfileForm(forms.Form):
-    """Профиль buddy: согласованные контакт, язык, график и границы роли."""
-    full_name = forms.CharField(label="Имя и фамилия", max_length=150)
+    """Профиль buddy: контакты, язык, график и границы роли."""
+
+    full_name = forms.CharField(
+        label="Имя и фамилия",
+        max_length=150,
+    )
+
     contact_type = forms.CharField(
-        label="Способ связи", max_length=50, required=False,
-        help_text="Например: Telegram, телефон, почта.")
-    contact_value = forms.CharField(
-        label="Контакт", max_length=150, required=False,
-        help_text="Адрес или номер, который увидит студент.")
-    language = forms.CharField(
-        label="Язык общения", max_length=50, required=False)
-    responsible_time = forms.CharField(
-        label="Время ответа / график", max_length=150, required=False,
-        help_text="Текстом, например: «будни 10:00–19:00 по Лондону».")
-    role_boundaries = forms.CharField(
-        label="Границы роли", widget=forms.Textarea(attrs={"rows": 3}),
+        label="Способ связи",
+        max_length=50,
         required=False,
-        help_text="С чем buddy помогает, а что решает куратор.")
+        help_text="Например: Telegram, телефон, почта.",
+    )
+
+    contact_value = forms.CharField(
+        label="Контакт",
+        max_length=150,
+        required=False,
+        help_text="Адрес или номер, который увидит студент.",
+    )
+
+    language = forms.CharField(
+        label="Язык общения",
+        max_length=50,
+        required=False,
+    )
+
+    responsible_time = forms.CharField(
+        label="Время ответа / график",
+        max_length=150,
+        required=False,
+        help_text="Укажите часы доступности и часовой пояс.",
+    )
+
+    role_boundaries = forms.CharField(
+        label="Границы роли",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        required=False,
+        help_text="С чем buddy помогает, а что решает куратор.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        from django.utils.translation import get_language
+
+        super().__init__(*args, **kwargs)
+
+        if not (get_language() or "ru").startswith("en"):
+            return
+
+        labels = {
+            "full_name": "Full name",
+            "contact_type": "Contact method",
+            "contact_value": "Contact details",
+            "language": "Communication language",
+            "responsible_time": "Availability / response hours",
+            "role_boundaries": "Scope of assistance",
+        }
+
+        help_texts = {
+            "contact_type": "For example: Telegram, phone or email.",
+            "contact_value": "The address or number students will see.",
+            "responsible_time": (
+                "Include your time zone, for example: "
+                "Mon–Fri, 10:00–18:00, Europe/Moscow."
+            ),
+            "role_boundaries": (
+                "Explain what you can help with "
+                "and what should be handled by the curator."
+            ),
+        }
+
+        for name, label in labels.items():
+            self.fields[name].label = label
+
+        for name, help_text in help_texts.items():
+            self.fields[name].help_text = help_text
+
+        self.fields["full_name"].error_messages["required"] = (
+            "Enter your full name."
+        )

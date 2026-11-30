@@ -1,4 +1,5 @@
 {% extends "auth/base.html" %}
+{% load static %}
 
 {% block title %}{{ task.item.title }} — GoGlobal{% endblock %}
 
@@ -8,101 +9,365 @@
     {{ task.item.title }}
   </h1>
 
+  {% include "exchange/_messages.html" %}
+
   <dl class="catalog-details">
     <div>
-      <dt>Студент</dt>
-      <dd>{{ task.participation.student.full_name|default:task.participation.student.email }}</dd>
+      <dt>
+        {% if ui_language == "en" %}Student{% else %}Студент{% endif %}
+      </dt>
+      <dd>
+        {{ task.participation.student.full_name|default:task.participation.student.email }}
+      </dd>
     </div>
+
     <div>
-      <dt>Этап</dt>
-      <dd>{{ task.item.get_stage_display }}</dd>
+      <dt>
+        {% if ui_language == "en" %}Stage{% else %}Этап{% endif %}
+      </dt>
+      <dd>
+        {% if ui_language == "en" %}
+          {% if task.item.stage == 1 %}
+            Preparation
+          {% elif task.item.stage == 2 %}
+            Stay
+          {% else %}
+            Return
+          {% endif %}
+        {% else %}
+          {{ task.item.get_stage_display }}
+        {% endif %}
+      </dd>
     </div>
+
     <div>
-      <dt>Статус</dt>
-      <dd>{{ task.get_status_display }}</dd>
+      <dt>
+        {% if ui_language == "en" %}Status{% else %}Статус{% endif %}
+      </dt>
+      <dd>
+        <span class="task-status task-status--{{ task.status }}">
+          {% if ui_language == "en" %}
+            {% if task.status == "pending" %}
+              To do
+            {% elif task.status == "awaiting_confirmation" %}
+              Awaiting review
+            {% elif task.status == "confirmed" %}
+              Confirmed
+            {% elif task.status == "needs_revision" %}
+              Needs revision
+            {% endif %}
+          {% else %}
+            {{ task.get_status_display }}
+          {% endif %}
+        </span>
+        {% if task.is_overdue %}
+  <span class="task-status task-status--overdue">
+    {% if ui_language == "en" %}
+      Overdue
+    {% else %}
+      Просрочено
+    {% endif %}
+  </span>
+{% endif %}
+      </dd>
     </div>
+
     <div>
-      <dt>Срок</dt>
+      <dt>
+        {% if ui_language == "en" %}Deadline{% else %}Срок{% endif %}
+      </dt>
       <dd>
         {% if task.due_at %}
           {{ task.due_at|date:"d.m.Y H:i" }}
+        {% elif ui_language == "en" %}
+          Not set
         {% else %}
           Не задан
         {% endif %}
       </dd>
     </div>
+
     <div>
-      <dt>Назначил</dt>
+      <dt>
+        {% if ui_language == "en" %}
+          Assigned by
+        {% else %}
+          Назначил
+        {% endif %}
+      </dt>
       <dd>{{ task.assigned_by.full_name|default:task.assigned_by.email }}</dd>
     </div>
+
     {% if task.submitted_at %}
       <div>
-        <dt>Отправлено на проверку</dt>
+        <dt>
+          {% if ui_language == "en" %}
+            Submitted for review
+          {% else %}
+            Отправлено на проверку
+          {% endif %}
+        </dt>
         <dd>{{ task.submitted_at|date:"d.m.Y H:i" }}</dd>
       </div>
+
       {% if task.submission_comment %}
         <div>
-          <dt>Комментарий студента</dt>
-          <dd>{{ task.submission_comment }}</dd>
+          <dt>
+            {% if ui_language == "en" %}
+              Student comment
+            {% else %}
+              Комментарий студента
+            {% endif %}
+          </dt>
+          <dd>{{ task.submission_comment|linebreaksbr }}</dd>
         </div>
       {% endif %}
     {% endif %}
+
     {% if task.reviewed_at %}
       <div>
-        <dt>Проверил</dt>
+        <dt>
+          {% if ui_language == "en" %}
+            Reviewed by
+          {% else %}
+            Проверил
+          {% endif %}
+        </dt>
         <dd>{{ task.reviewed_by.full_name|default:task.reviewed_by.email }}</dd>
       </div>
+
       <div>
-        <dt>Дата проверки</dt>
+        <dt>
+          {% if ui_language == "en" %}
+            Review date
+          {% else %}
+            Дата проверки
+          {% endif %}
+        </dt>
         <dd>{{ task.reviewed_at|date:"d.m.Y H:i" }}</dd>
       </div>
+
       {% if task.review_comment %}
         <div>
-          <dt>Комментарий проверяющего</dt>
-          <dd>{{ task.review_comment }}</dd>
+          <dt>
+            {% if ui_language == "en" %}
+              Reviewer comment
+            {% else %}
+              Комментарий проверяющего
+            {% endif %}
+          </dt>
+          <dd>{{ task.review_comment|linebreaksbr }}</dd>
         </div>
       {% endif %}
     {% endif %}
-</dl>
+  </dl>
 
-{% if can_submit %}
-  <form method="post" action="{% url 'exchange:task_submit' task.pk %}">
-    {% csrf_token %}
-    {{ submit_form.as_p }}
-    <button type="submit" class="secondary-button">
-      {% if task.status == "needs_revision" %}
-        Подать повторно
+  {% if can_submit %}
+    <div class="task-action">
+      <h2 class="catalog-name">
+        {% if ui_language == "en" %}
+          Submit for review
+        {% else %}
+          Отправка на проверку
+        {% endif %}
+      </h2>
+
+      <p class="auth-message" id="submission-help">
+        {% if ui_language == "en" %}
+          Your task will be sent for review.
+          Progress increases only after the responsible person confirms it.
+        {% else %}
+          После отправки задача будет ожидать проверки.
+          Прогресс увеличится только после подтверждения ответственным.
+        {% endif %}
+      </p>
+
+      <form
+        class="auth-form"
+        method="post"
+        action="{% url 'exchange:task_submit' task.pk %}"
+        novalidate
+      >
+        {% csrf_token %}
+
+        <div class="field-row">
+          <div class="field-main">
+            <label for="{{ submit_form.comment.id_for_label }}">
+              {% if ui_language == "en" %}
+                Comment — optional
+              {% else %}
+                Комментарий — необязательно
+              {% endif %}
+            </label>
+
+            {{ submit_form.comment }}
+          </div>
+        </div>
+
+        <button
+          class="primary-button"
+          type="submit"
+          data-loading-label="{% if ui_language == 'en' %}Sending…{% else %}Отправляем…{% endif %}"
+          aria-describedby="submission-help"
+        >
+          {% if task.status == "needs_revision" %}
+            {% if ui_language == "en" %}
+              Resubmit for review
+            {% else %}
+              Отправить повторно
+            {% endif %}
+          {% else %}
+            {% if ui_language == "en" %}
+              Submit for review
+            {% else %}
+              Отправить на проверку
+            {% endif %}
+          {% endif %}
+        </button>
+      </form>
+    </div>
+
+  {% elif task.status == "awaiting_confirmation" %}
+    <p class="task-state-message" role="status">
+      {% if can_review %}
+        {% if ui_language == "en" %}
+          The student submitted this task for review.
+          Check the result and confirm it or return it for revision.
+        {% else %}
+          Студент отправил задачу на проверку. Проверьте результат
+          и подтвердите выполнение либо верните задачу на доработку.
+        {% endif %}
       {% else %}
-        Отметить выполненной
+        {% if ui_language == "en" %}
+          This task has been submitted for review.
+          Please wait for the responsible person's decision.
+        {% else %}
+          Задача отправлена на проверку.
+          Ожидайте решения ответственного.
+        {% endif %}
       {% endif %}
-    </button>
-  </form>
-{% endif %}
-
-{% if can_review %}
-  <form method="post" action="{% url 'exchange:task_review' task.pk %}">
-    {% csrf_token %}
-    {{ review_form.as_p }}
-    <button type="submit" class="secondary-button">
-      Сохранить решение
-    </button>
-  </form>
-{% endif %}
-
-  {% if can_edit %}
-    <a
-      class="secondary-button"
-      href="{% url 'exchange:task_deadline' task.pk %}"
-    >
-      Изменить срок
-    </a>
+    </p>
   {% endif %}
 
-  <a
-    class="secondary-button"
-    href="{% url 'exchange:participation_tasks' task.participation.pk %}"
+  {% if can_review %}
+    <div class="task-action">
+      <h2 class="catalog-name">
+        {% if ui_language == "en" %}
+          Review task
+        {% else %}
+          Решение по задаче
+        {% endif %}
+      </h2>
+
+      <form
+        class="auth-form"
+        method="post"
+        action="{% url 'exchange:task_review' task.pk %}"
+        novalidate
+      >
+        {% csrf_token %}
+
+        {% if review_form.non_field_errors %}
+          <div class="form-alert" role="alert">
+            {{ review_form.non_field_errors }}
+          </div>
+        {% endif %}
+
+        <div class="field-row{% if review_form.decision.errors %} has-error{% endif %}">
+          <div class="field-main">
+            <fieldset class="role-fieldset">
+              <legend>{{ review_form.decision.label }} *</legend>
+              {{ review_form.decision }}
+            </fieldset>
+          </div>
+
+          {% if review_form.decision.errors %}
+            <div
+              class="error-bubble"
+              id="{{ review_form.decision.auto_id }}_error"
+              role="alert"
+            >
+              {{ review_form.decision.errors }}
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="field-row{% if review_form.comment.errors %} has-error{% endif %}">
+          <div class="field-main">
+            <label for="{{ review_form.comment.id_for_label }}">
+              {{ review_form.comment.label }}
+            </label>
+
+            {{ review_form.comment }}
+
+            <p
+              class="field-help"
+              id="{{ review_form.comment.auto_id }}_helptext"
+            >
+              {{ review_form.comment.help_text }}
+            </p>
+          </div>
+
+          {% if review_form.comment.errors %}
+            <div
+              class="error-bubble"
+              id="{{ review_form.comment.auto_id }}_error"
+              role="alert"
+            >
+              {{ review_form.comment.errors }}
+            </div>
+          {% endif %}
+        </div>
+
+        <button
+          class="primary-button"
+          type="submit"
+          data-loading-label="{% if ui_language == 'en' %}Saving…{% else %}Сохраняем…{% endif %}"
+        >
+          {% if ui_language == "en" %}
+            Save decision
+          {% else %}
+            Сохранить решение
+          {% endif %}
+        </button>
+      </form>
+    </div>
+  {% endif %}
+
+  {% if can_edit %}
+    <div class="auth-navigation">
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:task_deadline' task.pk %}"
+      >
+        {% if ui_language == "en" %}
+          Change deadline
+        {% else %}
+          Изменить срок
+        {% endif %}
+      </a>
+    </div>
+  {% endif %}
+
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
   >
-    К списку задач
-  </a>
+    <a
+      class="secondary-button"
+      href="{% if user.role == 'student' %}{% url 'exchange:my_tasks' %}{% else %}{% url 'exchange:participation_tasks' task.participation.pk %}{% endif %}"
+    >
+      {% if ui_language == "en" %}
+        Back to tasks
+      {% else %}
+        К списку задач
+      {% endif %}
+    </a>
+  </nav>
 </section>
+
+<script
+  src="{% static 'accounts/js/auth-submit.js' %}?v=1"
+  defer
+></script>
 {% endblock %}

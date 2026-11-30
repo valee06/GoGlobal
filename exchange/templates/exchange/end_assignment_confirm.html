@@ -1,0 +1,58 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Завершение назначения buddy — GoGlobal{% endblock %}
+
+{% block content %}
+<section class="auth-card" aria-labelledby="end-heading">
+  <h1 id="end-heading" class="auth-heading">
+    Завершить назначение buddy?
+  </h1>
+
+  <dl class="catalog-details">
+    <div>
+      <dt>Студент</dt>
+      <dd>
+        {{ assignment.participation.student.full_name|default:assignment.participation.student.email }}
+      </dd>
+    </div>
+
+    <div>
+      <dt>Buddy</dt>
+      <dd>
+        {{ assignment.buddy.full_name|default:assignment.buddy.email }}
+      </dd>
+    </div>
+  </dl>
+
+  <p class="auth-message">
+    Помощник потеряет доступ к этому подопечному
+    по данному назначению. История назначения сохранится.
+    Учётная запись buddy останется активной.
+  </p>
+
+  <p class="auth-message">
+    Если студент находится на этапе пребывания,
+    назначьте другого buddy для дальнейшей проверки задач.
+    Куратор не становится проверяющим этого этапа автоматически.
+  </p>
+
+  <form
+    method="post"
+    action="{% url 'exchange:end_assignment' assignment.pk %}"
+  >
+    {% csrf_token %}
+    <button class="primary-button" type="submit">
+      Завершить назначение
+    </button>
+  </form>
+
+  <nav class="auth-navigation" aria-label="Навигация">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:student_list' %}"
+    >
+      Отмена
+    </a>
+  </nav>
+</section>
+{% endblock %}
