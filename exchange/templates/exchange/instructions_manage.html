@@ -1,0 +1,42 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Инструкции маршрутов — GoGlobal{% endblock %}
+
+{% block content %}
+<h1>Инструкции маршрутов</h1>
+{% include "exchange/_messages.html" %}
+
+{% for instruction in instructions %}
+  <hr>
+  <h2>{{ instruction.title }}</h2>
+  <p>Маршрут: {{ instruction.route.name }}</p>
+  <p>Статус: {{ instruction.get_status_display }}</p>
+  <p>Проверена: {% if instruction.verified_at %}{{ instruction.verified_at }}{% else %}не проверялась{% endif %}</p>
+  {% if instruction.is_stale %}
+    <p>Требуется перепроверка</p>
+  {% endif %}
+  <p>
+    <a href="{% url 'exchange:instruction_edit' instruction.pk %}">Редактировать</a>
+  </p>
+  {% if instruction.status != "published" %}
+    <form method="post" action="{% url 'exchange:instruction_publish' instruction.pk %}">
+      {% csrf_token %}
+      <button type="submit">Опубликовать</button>
+    </form>
+  {% endif %}
+  {% if instruction.status != "archived" %}
+    <form method="post" action="{% url 'exchange:instruction_archive' instruction.pk %}">
+      {% csrf_token %}
+      <button type="submit">В архив</button>
+    </form>
+  {% endif %}
+{% empty %}
+  <p>Инструкций пока нет.</p>
+{% endfor %}
+
+<hr>
+<p>
+  <a href="{% url 'exchange:review_due' %}">Перепроверка актуальности</a> |
+  <a href="{% url 'home' %}">В кабинет</a>
+</p>
+{% endblock %}

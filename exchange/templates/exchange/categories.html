@@ -1,0 +1,26 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Категории проблем — GoGlobal{% endblock %}
+
+{% block content %}
+<h1>Категории проблем</h1>
+{% include "exchange/_messages.html" %}
+
+<p><a href="{% url 'exchange:category_create' %}">Добавить категорию</a></p>
+
+{% for category in categories %}
+  <hr>
+  <h2>{{ category.name }}</h2>
+  <p>Описание: {{ category.description|default:"—" }}</p>
+  <p>Статус: {% if category.is_active %}активна{% else %}отключена{% endif %}</p>
+  <p><a href="{% url 'exchange:category_edit' category.pk %}">Редактировать</a></p>
+{% empty %}
+  <p>Категорий пока нет.</p>
+{% endfor %}
+
+<hr>
+<p>
+  <a href="{% url 'exchange:contact_list' %}">Контакты</a> |
+  <a href="{% url 'home' %}">В кабинет</a>
+</p>
+{% endblock %}

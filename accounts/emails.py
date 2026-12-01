@@ -4,6 +4,7 @@ from smtplib import SMTPRecipientsRefused, SMTPResponseException
 from django.conf import settings
 from django.core.mail import send_mail
 from django.utils.translation import get_language
+from django.utils import timezone
 
 
 class MailResult(Enum):
@@ -95,3 +96,55 @@ def send_code_email_or_raise(to: str, code: str, purpose: str) -> None:
 
     if result is not MailResult.ACCEPTED:
         raise MailSendError(result)
+
+def send_approval_request(user) -> MailResult:
+    """Уведомление команде: куратор/buddy подтвердил почту и ждёт одобрения.
+
+    Сбой отправки не должен ломать подтверждение почты."""
+    role_label = user.get_role_display()
+    subject = f"GoGlobal: новый {role_label} ждёт одобрения"
+    message = (
+        f"В GoGlobal зарегистрировался и подтвердил почту новый {role_label}.\n\n"
+        f"Имя: {user.full_name or '—'}\n"
+        f"Email: {user.email}\n\n"
+        "Чтобы открыть доступ, выполните на сервере:\n"
+        f"python manage.py approve_user {user.email} --by \"<ваше имя>\" --approve\n\n"
+        "Если заявка не наша — ничего не делайте: без одобрения доступ не откроется."
+    )
+    return send_email(settings.TEAM_NOTIFICATIONS_EMAIL, subject, message)
+
+
+def send_deadline_changed(task, display_tz=None) -> MailResult:
+    """уведомление студенту о переносе срока задачи.
+
+    Содержит уже сохранённый новый срок и ссылку на карточку задачи;
+    доступ по ссылке всё равно проверяется сервером после входа.
+    Срок показывается в поясе display_tz (пояс вуза по этапу задачи)
+    с явной подписью пояса, чтобы время не читалось двусмысленно.
+    """
+    student = task.participation.student
+    if task.due_at:
+        local_due = (timezone.localtime(task.due_at, display_tz)
+                     if display_tz is not None
+                     else timezone.localtime(task.due_at))
+        due = local_due.strftime("%d.%m.%Y %H:%M")
+        if display_tz is not None:
+            due += f" ({display_tz.key})"
+    else:
+        due = None
+    url = f"{settings.SITE_URL}/exchange/tasks/{task.pk}/"
+    if get_language() == "en":
+        subject = f"GoGlobal: deadline changed for task #{task.pk}"
+        message = (
+            f"The deadline for \"{task.item.title}\" has been changed.\n\n"
+            f"New deadline: {due or 'not set'}\n\n"
+            f"Open the task: {url}\n"
+        )
+    else:
+        subject = f"GoGlobal: перенесён срок задачи «{task.item.title}»"
+        message = (
+            f"Срок задачи «{task.item.title}» изменён.\n\n"
+            f"Новый срок: {due or 'не установлен'}\n\n"
+            f"Открыть задачу: {url}\n"
+        )
+    return send_email(student.email, subject, message)

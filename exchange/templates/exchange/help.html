@@ -1,0 +1,40 @@
+{% extends "auth/base.html" %}
+
+{% block title %}Помощь — {{ route.name }} — GoGlobal{% endblock %}
+
+{% block content %}
+<h1>К кому обратиться — {{ route.name }}</h1>
+{% include "exchange/_messages.html" %}
+
+{% for entry in entries %}
+  <hr>
+  <h2>{{ entry.category.name }}</h2>
+  {% if entry.first_steps %}
+    <p>Первые действия: {{ entry.first_steps|linebreaksbr }}</p>
+  {% endif %}
+  {% if entry.contact %}
+    {% if entry.is_fallback %}
+      <p>Резервный контакт:</p>
+    {% endif %}
+    <p>Ответственный: {{ entry.contact.name }}</p>
+    <p>Зона ответственности: {{ entry.contact.responsibility|default:"—" }}</p>
+    <p>Связь: {{ entry.contact.contact_type }}: {{ entry.contact.contact_value }}</p>
+    {% if entry.contact.work_schedule %}
+      <p>График работы: {{ entry.contact.work_schedule }}</p>
+    {% endif %}
+    {% if entry.contact.verified_at %}
+      <p>Контакт проверен: {{ entry.contact.verified_at }}</p>
+    {% endif %}
+    {% if entry.contact.external_url %}
+      <p><a href="{{ entry.contact.external_url }}">Открыть контакт</a></p>
+    {% endif %}
+  {% else %}
+    <p>Контакт для этой категории пока не настроен. Сообщите куратору.</p>
+  {% endif %}
+{% empty %}
+  <p>Правила помощи для этого маршрута не настроены. Обратитесь к своему куратору.</p>
+{% endfor %}
+
+<hr>
+<p><a href="{% url 'home' %}">В кабинет</a></p>
+{% endblock %}

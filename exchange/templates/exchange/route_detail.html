@@ -1,0 +1,179 @@
+{% extends "auth/base.html" %}
+
+{% block title %}{{ route.name }} — GoGlobal{% endblock %}
+
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="route-heading">
+  <h1 id="route-heading" class="auth-heading">
+    {{ route.name }}
+  </h1>
+
+  {% include "exchange/_messages.html" %}
+
+  <dl class="catalog-details">
+    <div>
+      <dt>
+        {% if ui_language == "en" %}From{% else %}Откуда{% endif %}
+      </dt>
+      <dd>{{ route.from_university.name }}</dd>
+    </div>
+
+    <div>
+      <dt>
+        {% if ui_language == "en" %}To{% else %}Куда{% endif %}
+      </dt>
+      <dd>{{ route.to_university.name }}</dd>
+    </div>
+  </dl>
+
+  <h2 class="catalog-name">
+    {% if ui_language == "en" %}
+      Route checklist
+    {% else %}
+      Чек-лист маршрута
+    {% endif %}
+  </h2>
+
+  <p class="auth-message">
+    {% if ui_language == "en" %}
+      Shared checklist items are organised by exchange stage.
+      They are used to create personal tasks for students.
+    {% else %}
+      Общие пункты сгруппированы по этапам обмена.
+      На их основе формируются персональные задачи студентов.
+    {% endif %}
+  </p>
+
+  {% if can_add_item %}
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:item_create' route.pk %}"
+    >
+      {% if ui_language == "en" %}
+        Add checklist item
+      {% else %}
+        Добавить пункт
+      {% endif %}
+    </a>
+  {% endif %}
+
+  <ul class="catalog-list">
+    {% for row in item_rows %}
+      <li class="catalog-item">
+        <p class="field-help">
+          {% if ui_language == "en" %}
+            {% if row.item.stage == 1 %}
+              Preparation
+            {% elif row.item.stage == 2 %}
+              Stay
+            {% else %}
+              Return
+            {% endif %}
+          {% else %}
+            {{ row.item.get_stage_display }}
+          {% endif %}
+        </p>
+
+        <h3 class="catalog-name">{{ row.item.title }}</h3>
+
+        <p class="field-help">
+          {% if ui_language == "en" %}
+            Order within the stage:
+          {% else %}
+            Порядок внутри этапа:
+          {% endif %}
+          {{ row.item.display_order }}
+        </p>
+
+        {% if row.can_edit or can_archive_items %}
+          <nav
+            class="auth-navigation"
+            aria-label="{% if ui_language == 'en' %}Checklist item actions{% else %}Действия с пунктом{% endif %}"
+          >
+            {% if row.can_edit %}
+              <a
+                class="secondary-button"
+                href="{% url 'exchange:item_edit' row.item.pk %}"
+              >
+                {% if ui_language == "en" %}
+                  Edit
+                {% else %}
+                  Редактировать
+                {% endif %}
+              </a>
+            {% endif %}
+
+            {% if can_archive_items %}
+              <a
+                class="secondary-button"
+                href="{% url 'exchange:item_archive_confirm' row.item.pk %}"
+              >
+                {% if ui_language == "en" %}
+                  Archive
+                {% else %}
+                  Архивировать
+                {% endif %}
+              </a>
+            {% endif %}
+          </nav>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <p class="catalog-name">
+          {% if ui_language == "en" %}
+            No checklist items yet
+          {% else %}
+            Пунктов пока нет
+          {% endif %}
+        </p>
+
+        <p>
+          {% if ui_language == "en" %}
+            No active checklist items have been added to this route.
+          {% else %}
+            Для этого маршрута ещё не добавлены активные пункты.
+          {% endif %}
+        </p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
+  >
+    {% if can_archive_items %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:route_list' %}"
+      >
+        {% if ui_language == "en" %}
+          Exchange routes
+        {% else %}
+          К списку маршрутов
+        {% endif %}
+      </a>
+    {% else %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:buddy_wards' %}"
+      >
+        {% if ui_language == "en" %}
+          My exchange students
+        {% else %}
+          К моим подопечным
+        {% endif %}
+      </a>
+    {% endif %}
+
+    <a class="secondary-button" href="{% url 'home' %}">
+      {% if ui_language == "en" %}
+        My account
+      {% else %}
+        В кабинет
+      {% endif %}
+    </a>
+  </nav>
+</section>
+{% endblock %}

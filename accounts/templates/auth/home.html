@@ -38,8 +38,44 @@
     {% endif %}
   </p>
 
-  {% if user.role == "curator" %}
-    <nav class="auth-navigation" aria-label="Действия куратора">
+  {% if user.role == "curator" and user.is_approved %}
+    <nav
+      class="auth-navigation"
+      aria-label="{% if ui_language == 'en' %}Curator actions{% else %}Действия куратора{% endif %}"
+    >
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:university_list' %}"
+      >
+        {% if ui_language == "en" %}
+          Universities
+        {% else %}
+          Вузы
+        {% endif %}
+      </a>
+
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:route_list' %}"
+      >
+        {% if ui_language == "en" %}
+          Exchange routes
+        {% else %}
+          Маршруты обмена
+        {% endif %}
+      </a>
+
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:student_list' %}"
+      >
+        {% if ui_language == "en" %}
+          My students
+        {% else %}
+          Мои студенты
+        {% endif %}
+      </a>
+
       <a
         class="secondary-button"
         href="{% url 'auth:invitations' %}"
@@ -53,17 +89,79 @@
     </nav>
   {% endif %}
 
-  <div class="auth-navigation">
-    <form method="post" action="{% url 'auth:logout' %}">
-      {% csrf_token %}
-      <button class="secondary-button" type="submit">
+  {% if user.role == "student" %}
+    <nav
+      class="auth-navigation"
+      aria-label="{% if ui_language == 'en' %}Student actions{% else %}Действия студента{% endif %}"
+    >
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:my_tasks' %}"
+      >
         {% if ui_language == "en" %}
-          Log out
+          My tasks
         {% else %}
-          Выйти
+          Мои задачи
         {% endif %}
-      </button>
-    </form>
-  </div>
+      </a>
+
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:my_buddy' %}"
+      >
+        {% if ui_language == "en" %}
+          My Buddy
+        {% else %}
+          Мой Buddy
+        {% endif %}
+      </a>
+    </nav>
+  {% endif %}
+
+  {% if user.role == "buddy" and user.is_approved %}
+    <nav
+      class="auth-navigation"
+      aria-label="{% if ui_language == 'en' %}Buddy actions{% else %}Действия buddy{% endif %}"
+    >
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:buddy_wards' %}"
+      >
+        {% if ui_language == "en" %}
+          My exchange students
+        {% else %}
+          Мои подопечные
+        {% endif %}
+      </a>
+
+      <a
+        class="secondary-button"
+        href="{% url 'profile_buddy' %}"
+      >
+        {% if ui_language == "en" %}
+          My profile
+        {% else %}
+          Мой профиль
+        {% endif %}
+      </a>
+    </nav>
+  {% endif %}
+
+  {% if user.is_approved %}
+  {% if user.role == "curator" or user.role == "buddy" %}
+    <nav class="auth-navigation">
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:task_review_queue' %}"
+      >
+        {% if ui_language == "en" %}
+          Tasks to review
+        {% else %}
+          Очередь проверки задач
+        {% endif %}
+      </a>
+    </nav>
+  {% endif %}
+{% endif %}
 </section>
 {% endblock %}
