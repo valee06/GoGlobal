@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from exchange.models import TaskStatus
 from exchange.services import assign_task
 from reminders.models import Reminder, ReminderStatus
-from tests import test_d09_integration as integration_fixtures
+from tests import test_reminder_integration as integration_fixtures
 
 
 @override_settings(REMINDERS_PLANNING_ENABLED=True)

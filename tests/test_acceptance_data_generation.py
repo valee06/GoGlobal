@@ -42,7 +42,7 @@ class D10DataPreparationTests(TestCase):
         # Защита от выполнения подготовки в основной БД.
         self.assertEqual(
             connection.settings_dict["NAME"],
-            "test_goglobal_d10",
+            "test_goglobal_acceptance",
         )
         self.assertEqual(
             settings.EMAIL_BACKEND,
@@ -184,7 +184,7 @@ class D10DataPreparationTests(TestCase):
             100,
         )
 
-        output = Path(settings.BASE_DIR) / "testdata" / "d10"
+        output = Path(settings.BASE_DIR) / "testdata" / "acceptance"
         output.mkdir(parents=True, exist_ok=True)
 
         (output / "reminders_100.json").write_text(
@@ -216,7 +216,7 @@ class D10DataPreparationTests(TestCase):
                 ])
 
         print(
-            "Prepared testdata/d10/reminders_100.json "
+            "Prepared testdata/acceptance/reminders_100.json "
             "and questions_50.csv; "
             "no SMTP sending or NFR measurement performed."
         )

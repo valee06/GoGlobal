@@ -26,14 +26,14 @@ class D10FixtureTests(TestCase):
     def test_fixture_loads_and_recalculation_preserves_hundred_records(self):
         self.assertEqual(
             connection.settings_dict["NAME"],
-            "test_goglobal_d10",
+            "test_goglobal_acceptance",
         )
         self.assertEqual(
             settings.EMAIL_BACKEND,
             "django.core.mail.backends.locmem.EmailBackend",
         )
 
-        directory = Path(settings.BASE_DIR) / "testdata" / "d10"
+        directory = Path(settings.BASE_DIR) / "testdata" / "acceptance"
         fixture = directory / "reminders_100.json"
         self.assertTrue(fixture.is_file())
 
