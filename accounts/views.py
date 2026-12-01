@@ -573,10 +573,20 @@ def profile_student(request):
         form = StudentProfileForm(request.POST)
         if form.is_valid():
             user.full_name = form.cleaned_data["full_name"]
-            user.save(update_fields=["full_name"])
+            user.notification_channel = form.cleaned_data["notification_channel"]
+            user.notification_address = form.cleaned_data["notification_address"]
+            user.notification_timezone = form.cleaned_data["notification_timezone"]
+            user.save(update_fields=[
+                "full_name", "notification_channel",
+                "notification_address", "notification_timezone"])
             return redirect("home")
     else:
-        form = StudentProfileForm(initial={"full_name": user.full_name})
+        form = StudentProfileForm(initial={
+            "full_name": user.full_name,
+            "notification_channel": user.notification_channel,
+            "notification_address": user.notification_address,
+            "notification_timezone": user.notification_timezone,
+        })
     return render(request, "auth/form.html",
                   {"form": form, "heading": ui_gettext('Анкета студента'), "button": ui_gettext('Сохранить')})
 

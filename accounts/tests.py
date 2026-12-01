@@ -576,3 +576,55 @@ class ApprovalRequestNotificationTests(TestCase):
         self.verify_email(user)
 
         self.assertEqual(len(mail.outbox), 0)
+
+
+class StudentNotificationSettingsTests(TestCase):
+    """timezone/email сохраняются только с серверной проверкой."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="s@ex.com", password="Strong1!pass",
+            full_name="Тест", role=User.Role.STUDENT,
+            is_approved=True)
+
+    def _post(self, **overrides):
+        data = {"full_name": "Тест",
+                "notification_channel": "email",
+                "notification_address": "",
+                "notification_timezone": ""}
+        data.update(overrides)
+        self.client.force_login(self.user)
+        return self.client.post("/profile/student/", data)
+
+    def test_saves_valid_settings(self):
+        response = self._post(notification_timezone="Europe/Moscow",
+                              notification_address="notify@ex.com")
+        self.assertEqual(response.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.notification_timezone, "Europe/Moscow")
+        self.assertEqual(self.user.notification_channel, "email")
+        self.assertEqual(self.user.notification_address, "notify@ex.com")
+
+    def test_invalid_timezone_rejected(self):
+        response = self._post(notification_timezone="Mars/Olympus")
+        self.assertEqual(response.status_code, 200)  # форма с ошибкой
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.notification_timezone, "")
+
+    def test_invalid_email_address_rejected(self):
+        response = self._post(notification_address="not-an-email")
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.notification_address, "")
+
+    def test_telegram_requires_handle(self):
+        response = self._post(notification_channel="telegram",
+                              notification_address="https://evil.example")
+        self.assertEqual(response.status_code, 200)
+        response = self._post(notification_channel="telegram",
+                              notification_address="@student_01")
+        self.assertEqual(response.status_code, 302)
+
+    def test_empty_address_and_timezone_allowed(self):
+        response = self._post()
+        self.assertEqual(response.status_code, 302)  # fallback на аккаунт/вуз
