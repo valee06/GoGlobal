@@ -1,0 +1,26 @@
+services:
+  db-restore:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: goglobal_restore
+      POSTGRES_USER: restore_operator
+      POSTGRES_PASSWORD: ${RESTORE_POSTGRES_PASSWORD:?Set RESTORE_POSTGRES_PASSWORD}
+    volumes:
+      - restore_postgres_data:/var/lib/postgresql/data
+    networks:
+      - restore_isolated
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U restore_operator -d goglobal_restore
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: "no"
+
+networks:
+  restore_isolated:
+    internal: true
+
+volumes:
+  restore_postgres_data:

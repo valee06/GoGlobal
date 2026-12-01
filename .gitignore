@@ -239,3 +239,6 @@ backups/
 
 # Local source copies
 *.before-smtp-restore
+
+
+.env.restore

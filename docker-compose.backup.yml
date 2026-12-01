@@ -32,6 +32,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=128m
+      - /var/lib/postgresql/data:rw,noexec,nosuid,size=1m
     cap_drop:
       - ALL
     security_opt:
