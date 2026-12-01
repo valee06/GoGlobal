@@ -1,26 +1,86 @@
 {% extends "auth/base.html" %}
+{% load i18n %}
 
-{% block title %}Категории проблем — GoGlobal{% endblock %}
+{% block title %}{% translate "Категории помощи — GoGlobal" %}{% endblock %}
 
 {% block content %}
-<h1>Категории проблем</h1>
-{% include "exchange/_messages.html" %}
+<section class="auth-card catalog-card" aria-labelledby="categories-heading">
+  <h1 id="categories-heading" class="auth-heading">
+    {% translate "Категории помощи" %}
+  </h1>
 
-<p><a href="{% url 'exchange:category_create' %}">Добавить категорию</a></p>
+  {% include "exchange/_messages.html" %}
 
-{% for category in categories %}
-  <hr>
-  <h2>{{ category.name }}</h2>
-  <p>Описание: {{ category.description|default:"—" }}</p>
-  <p>Статус: {% if category.is_active %}активна{% else %}отключена{% endif %}</p>
-  <p><a href="{% url 'exchange:category_edit' category.pk %}">Редактировать</a></p>
-{% empty %}
-  <p>Категорий пока нет.</p>
-{% endfor %}
+  <p class="auth-message">
+    {% translate "Категории помогают студентам и buddy найти ответственного по своему вопросу. Контакты и первые действия настраиваются отдельно для маршрута." %}
+  </p>
 
-<hr>
-<p>
-  <a href="{% url 'exchange:contact_list' %}">Контакты</a> |
-  <a href="{% url 'home' %}">В кабинет</a>
-</p>
+  <a
+    class="secondary-button"
+    href="{% url 'exchange:category_create' %}?lang={{ ui_language|urlencode }}"
+  >
+    {% translate "Добавить категорию" %}
+  </a>
+
+  <ul class="catalog-list">
+    {% for category in categories %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ category.name }}</h2>
+
+        <p class="auth-message">
+          {% if category.description %}{{ category.description|linebreaksbr }}{% else %}{% translate "Описание пока не добавлено." %}{% endif %}
+        </p>
+
+        <dl class="catalog-details">
+          <div>
+            <dt>{% translate "Статус" %}</dt>
+            <dd>
+              {% if category.is_active %}
+                <span class="instruction-status instruction-status--published">
+                  {% translate "Активна" %}
+                </span>
+              {% else %}
+                <span class="instruction-status instruction-status--archived">
+                  {% translate "Отключена" %}
+                </span>
+              {% endif %}
+            </dd>
+          </div>
+
+          <div>
+            <dt>{% translate "Порядок отображения" %}</dt>
+            <dd>{{ category.display_order }}</dd>
+          </div>
+        </dl>
+
+        <a
+          class="secondary-button"
+          href="{% url 'exchange:category_edit' category.pk %}?lang={{ ui_language|urlencode }}"
+        >
+          {% translate "Редактировать" %}
+        </a>
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <p class="catalog-name">{% translate "Категорий пока нет" %}</p>
+        <p>
+          {% translate "Добавьте первую категорию вопросов для настройки поиска помощи." %}
+        </p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:contact_list' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% translate "Контакты ответственных" %}
+    </a>
+
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
+      {% translate "В кабинет" %}
+    </a>
+  </nav>
+</section>
 {% endblock %}

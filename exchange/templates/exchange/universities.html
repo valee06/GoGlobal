@@ -1,23 +1,41 @@
 {% extends "auth/base.html" %}
 
-{% block title %}Вузы — GoGlobal{% endblock %}
+{% block title %}
+  {% if ui_language == "en" %}Universities{% else %}Вузы{% endif %}
+  — GoGlobal
+{% endblock %}
 
 {% block content %}
 <section class="auth-card catalog-card" aria-labelledby="catalog-heading">
   <h1 id="catalog-heading" class="auth-heading">
-    Вузы
+    {% if ui_language == "en" %}
+      Universities
+    {% else %}
+      Вузы
+    {% endif %}
   </h1>
-    {% include "exchange/_messages.html" %}
+
+  {% include "exchange/_messages.html" %}
+
   <p class="auth-message">
-    Добавьте отправляющие и принимающие вузы.
-    Затем их можно будет выбрать при создании маршрута обмена.
+    {% if ui_language == "en" %}
+      Add sending and receiving universities.
+      You can then select them when creating an exchange route.
+    {% else %}
+      Добавьте отправляющие и принимающие вузы.
+      Затем их можно будет выбрать при создании маршрута обмена.
+    {% endif %}
   </p>
 
   <a
     class="secondary-button"
-    href="{% url 'exchange:university_create' %}"
+    href="{% url 'exchange:university_create' %}?lang={{ ui_language|urlencode }}"
   >
-    Добавить вуз
+    {% if ui_language == "en" %}
+      Add university
+    {% else %}
+      Добавить вуз
+    {% endif %}
   </a>
 
   <ul class="catalog-list">
@@ -27,52 +45,111 @@
 
         <dl class="catalog-details">
           <div>
-            <dt>Страна</dt>
-            <dd>{{ university.country|default:"Не указана" }}</dd>
+            <dt>
+              {% if ui_language == "en" %}Country{% else %}Страна{% endif %}
+            </dt>
+            <dd>
+              {% if university.country %}
+                {{ university.country }}
+              {% elif ui_language == "en" %}
+                Not specified
+              {% else %}
+                Не указана
+              {% endif %}
+            </dd>
           </div>
 
           <div>
-            <dt>Город</dt>
-            <dd>{{ university.city|default:"Не указан" }}</dd>
+            <dt>
+              {% if ui_language == "en" %}City{% else %}Город{% endif %}
+            </dt>
+            <dd>
+              {% if university.city %}
+                {{ university.city }}
+              {% elif ui_language == "en" %}
+                Not specified
+              {% else %}
+                Не указан
+              {% endif %}
+            </dd>
           </div>
 
           <div>
-            <dt>Часовой пояс</dt>
+            <dt>
+              {% if ui_language == "en" %}
+                Time zone
+              {% else %}
+                Часовой пояс
+              {% endif %}
+            </dt>
             <dd>{{ university.timezone }}</dd>
           </div>
         </dl>
 
-        <a
-          class="secondary-button"
-          href="{% url 'exchange:university_edit' university.pk %}"
-          aria-label="Редактировать вуз {{ university.name }}"
+        <nav
+          class="auth-navigation"
+          aria-label="{% if ui_language == 'en' %}Actions for{% else %}Действия с вузом{% endif %} {{ university.name }}"
         >
-          Редактировать
-        </a>
-                <div class="auth-navigation">
           <a
             class="secondary-button"
-            href="{% url 'exchange:university_archive_confirm' university.pk %}"
-            aria-label="Архивировать вуз {{ university.name }}"
+            href="{% url 'exchange:university_edit' university.pk %}?lang={{ ui_language|urlencode }}"
           >
-            Архивировать
+            {% if ui_language == "en" %}
+              Edit
+            {% else %}
+              Редактировать
+            {% endif %}
           </a>
-        </div>
+
+          <a
+            class="secondary-button"
+            href="{% url 'exchange:university_archive_confirm' university.pk %}?lang={{ ui_language|urlencode }}"
+          >
+            {% if ui_language == "en" %}
+              Archive
+            {% else %}
+              Архивировать
+            {% endif %}
+          </a>
+        </nav>
       </li>
+
     {% empty %}
       <li class="catalog-empty">
-        <p class="catalog-name">Вузов пока нет</p>
+        <h2 class="catalog-name">
+          {% if ui_language == "en" %}
+            No universities yet
+          {% else %}
+            Вузов пока нет
+          {% endif %}
+        </h2>
+
         <p>
-          Нажмите «Добавить вуз», чтобы создать первый вуз
-          для маршрута обмена.
+          {% if ui_language == "en" %}
+            Select “Add university” to create the first university
+            for an exchange route.
+          {% else %}
+            Нажмите «Добавить вуз», чтобы создать первый вуз
+            для маршрута обмена.
+          {% endif %}
         </p>
       </li>
     {% endfor %}
   </ul>
 
-  <nav class="auth-navigation" aria-label="Навигация">
-    <a class="secondary-button" href="{% url 'home' %}">
-      В кабинет
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
+  >
+    <a
+      class="secondary-button"
+      href="{% url 'home' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% if ui_language == "en" %}
+        ← My account
+      {% else %}
+        ← В кабинет
+      {% endif %}
     </a>
   </nav>
 </section>

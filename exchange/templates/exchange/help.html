@@ -1,40 +1,203 @@
 {% extends "auth/base.html" %}
 
-{% block title %}Помощь — {{ route.name }} — GoGlobal{% endblock %}
+{% block title %}
+  {% if ui_language == "en" %}Help{% else %}Помощь{% endif %}
+  — GoGlobal
+{% endblock %}
 
 {% block content %}
-<h1>К кому обратиться — {{ route.name }}</h1>
-{% include "exchange/_messages.html" %}
+<section class="auth-card catalog-card" aria-labelledby="help-heading">
+  <h1 id="help-heading" class="auth-heading">
+    {% if ui_language == "en" %}
+      Where to get help
+    {% else %}
+      К кому обратиться
+    {% endif %}
+  </h1>
 
-{% for entry in entries %}
-  <hr>
-  <h2>{{ entry.category.name }}</h2>
-  {% if entry.first_steps %}
-    <p>Первые действия: {{ entry.first_steps|linebreaksbr }}</p>
-  {% endif %}
-  {% if entry.contact %}
-    {% if entry.is_fallback %}
-      <p>Резервный контакт:</p>
+  <p class="auth-message">
+    {% if ui_language == "en" %}
+      Exchange route:
+    {% else %}
+      Маршрут обмена:
     {% endif %}
-    <p>Ответственный: {{ entry.contact.name }}</p>
-    <p>Зона ответственности: {{ entry.contact.responsibility|default:"—" }}</p>
-    <p>Связь: {{ entry.contact.contact_type }}: {{ entry.contact.contact_value }}</p>
-    {% if entry.contact.work_schedule %}
-      <p>График работы: {{ entry.contact.work_schedule }}</p>
-    {% endif %}
-    {% if entry.contact.verified_at %}
-      <p>Контакт проверен: {{ entry.contact.verified_at }}</p>
-    {% endif %}
-    {% if entry.contact.external_url %}
-      <p><a href="{{ entry.contact.external_url }}">Открыть контакт</a></p>
-    {% endif %}
-  {% else %}
-    <p>Контакт для этой категории пока не настроен. Сообщите куратору.</p>
-  {% endif %}
-{% empty %}
-  <p>Правила помощи для этого маршрута не настроены. Обратитесь к своему куратору.</p>
-{% endfor %}
+    <strong>{{ route.name }}</strong>
+  </p>
 
-<hr>
-<p><a href="{% url 'home' %}">В кабинет</a></p>
+  {% include "exchange/_messages.html" %}
+
+  <ul class="catalog-list">
+    {% for entry in entries %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ entry.category.name }}</h2>
+
+        {% if entry.first_steps %}
+          <h3 class="auth-heading">
+            {% if ui_language == "en" %}
+              First steps
+            {% else %}
+              Первые действия
+            {% endif %}
+          </h3>
+
+          <div class="auth-message">
+            {{ entry.first_steps|linebreaksbr }}
+          </div>
+        {% endif %}
+
+        {% if entry.contact %}
+          {% if entry.is_fallback %}
+            <p class="task-state-message">
+              {% if ui_language == "en" %}
+                The primary contact is unavailable or requires verification.
+                Please contact your curator.
+              {% else %}
+                Основной контакт недоступен или требует проверки.
+                Обратитесь к своему куратору.
+              {% endif %}
+            </p>
+          {% endif %}
+
+          <dl class="catalog-details">
+            <div>
+              <dt>
+                {% if ui_language == "en" %}
+                  Contact
+                {% else %}
+                  Ответственный
+                {% endif %}
+              </dt>
+              <dd>{{ entry.contact.name }}</dd>
+            </div>
+
+            <div>
+              <dt>
+                {% if ui_language == "en" %}
+                  Responsibility
+                {% else %}
+                  Зона ответственности
+                {% endif %}
+              </dt>
+              <dd>
+                {% if entry.is_fallback %}
+                  {% if ui_language == "en" %}
+                    Programme curator — backup contact
+                  {% else %}
+                    Куратор программы — резервный контакт
+                  {% endif %}
+                {% else %}
+                  {{ entry.contact.responsibility|default:"—" }}
+                {% endif %}
+              </dd>
+            </div>
+
+            <div>
+              <dt>
+                {% if ui_language == "en" %}
+                  Contact details
+                {% else %}
+                  Как связаться
+                {% endif %}
+              </dt>
+              <dd>
+                {{ entry.contact.contact_type }}:
+                {{ entry.contact.contact_value }}
+              </dd>
+            </div>
+
+            {% if entry.contact.work_schedule %}
+              <div>
+                <dt>
+                  {% if ui_language == "en" %}
+                    Working hours
+                  {% else %}
+                    График работы
+                  {% endif %}
+                </dt>
+                <dd>{{ entry.contact.work_schedule|linebreaksbr }}</dd>
+              </div>
+            {% endif %}
+
+            {% if entry.contact.verified_at %}
+              <div>
+                <dt>
+                  {% if ui_language == "en" %}
+                    Last verified
+                  {% else %}
+                    Контакт проверен
+                  {% endif %}
+                </dt>
+                <dd>{{ entry.contact.verified_at|date:"d.m.Y" }}</dd>
+              </div>
+            {% endif %}
+          </dl>
+
+          {% if entry.contact.external_url %}
+            <a
+              class="secondary-button"
+              href="{{ entry.contact.external_url }}"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {% if ui_language == "en" %}
+                Open contact
+              {% else %}
+                Открыть контакт
+              {% endif %}
+            </a>
+          {% endif %}
+        {% else %}
+          <p class="task-state-message">
+            {% if ui_language == "en" %}
+              No contact has been configured for this category.
+              Please inform your curator.
+            {% else %}
+              Контакт для этой категории пока не настроен.
+              Сообщите своему куратору.
+            {% endif %}
+          </p>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <h2 class="catalog-name">
+          {% if ui_language == "en" %}
+            Help information is not available yet
+          {% else %}
+            Помощь пока не настроена
+          {% endif %}
+        </h2>
+        <p>
+          {% if ui_language == "en" %}
+            Please contact your curator for assistance.
+          {% else %}
+            Обратитесь к своему куратору за помощью.
+          {% endif %}
+        </p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="auth-navigation"
+       aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:participation_tasks' participation.pk %}"
+    >
+      {% if ui_language == "en" %}
+        Back to tasks
+      {% else %}
+        К списку задач
+      {% endif %}
+    </a>
+
+    <a class="secondary-button" href="{% url 'home' %}">
+      {% if ui_language == "en" %}
+        My account
+      {% else %}
+        В кабинет
+      {% endif %}
+    </a>
+  </nav>
+</section>
 {% endblock %}

@@ -1,3 +1,4 @@
+from django.utils.translation import gettext as ui_gettext
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -29,9 +30,11 @@ from .models import Stage
 from django.db import IntegrityError, transaction
 from django.contrib import messages
 
+from django.utils.translation import gettext as _
+
 def _forbidden(request, message="Это действие вам недоступно."):
     return render(request, "auth/form.html", {
-        "heading": "Недостаточно прав", "message": message,
+        "heading": ui_gettext('Недостаточно прав'), "message": ui_gettext(message),
     }, status=403)
 
 
@@ -59,20 +62,30 @@ def university_create(request):
 
             messages.success(
                 request,
-                f"Вуз «{university.name}» добавлен.",
+                _("Вуз «%(name)s» добавлен.") % {
+                    "name": university.name,
+                },
             )
 
             return redirect("exchange:university_list")
     else:
         form = UniversityForm()
+
     return render(request, "auth/form.html", {
-        "heading": "Новый вуз", "form": form, "button": "Сохранить",
+        "heading": _("Новый вуз"),
+        "form": form,
+        "button": _("Сохранить"),
     })
 
 
 @curator_required
 def university_edit(request, pk):
-    university = get_object_or_404(University, pk=pk, is_archived=False)
+    university = get_object_or_404(
+        University,
+        pk=pk,
+        is_archived=False,
+    )
+
     if request.method == "POST":
         form = UniversityForm(request.POST, instance=university)
         if form.is_valid():
@@ -80,28 +93,35 @@ def university_edit(request, pk):
 
             messages.success(
                 request,
-                f"Изменения вуза «{university.name}» сохранены.",
+                _("Изменения вуза «%(name)s» сохранены.") % {
+                    "name": university.name,
+                },
             )
 
             return redirect("exchange:university_list")
     else:
         form = UniversityForm(instance=university)
+
     return render(request, "auth/form.html", {
-        "heading": "Редактировать вуз", "form": form, "button": "Сохранить",
+        "heading": _("Редактировать вуз"),
+        "form": form,
+        "button": _("Сохранить"),
     })
 
 
 @require_POST
 @curator_required
 def university_archive(request, pk):
-    """FR-33: delete-вьюхи не существует, только архив."""
     university = get_object_or_404(University, pk=pk)
+
     university.is_archived = True
     university.save(update_fields=["is_archived"])
 
     messages.success(
         request,
-        f"Вуз «{university.name}» архивирован.",
+        _("Вуз «%(name)s» архивирован.") % {
+            "name": university.name,
+        },
     )
 
     return redirect("exchange:university_list")
@@ -131,34 +151,53 @@ def route_create(request):
         form = RouteForm(request.POST)
         if form.is_valid():
             route = form.save()
+
             messages.success(
                 request,
-                f"Маршрут «{route.name}» добавлен.",
+                _("Маршрут «%(name)s» добавлен.") % {
+                    "name": route.name,
+                },
             )
+
             return redirect("exchange:route_list")
     else:
         form = RouteForm()
+
     return render(request, "auth/form.html", {
-        "heading": "Новый маршрут", "form": form, "button": "Сохранить",
+        "heading": _("Новый маршрут"),
+        "form": form,
+        "button": _("Сохранить"),
     })
 
 
 @curator_required
 def route_edit(request, pk):
-    route = get_object_or_404(ExchangeRoute, pk=pk, is_archived=False)
+    route = get_object_or_404(
+        ExchangeRoute,
+        pk=pk,
+        is_archived=False,
+    )
+
     if request.method == "POST":
         form = RouteForm(request.POST, instance=route)
         if form.is_valid():
             route = form.save()
+
             messages.success(
                 request,
-                f"Изменения маршрута «{route.name}» сохранены.",
+                _("Изменения маршрута «%(name)s» сохранены.") % {
+                    "name": route.name,
+                },
             )
+
             return redirect("exchange:route_list")
     else:
         form = RouteForm(instance=route)
+
     return render(request, "auth/form.html", {
-        "heading": "Редактировать маршрут", "form": form, "button": "Сохранить",
+        "heading": _("Редактировать маршрут"),
+        "form": form,
+        "button": _("Сохранить"),
     })
 
 
@@ -184,13 +223,15 @@ def route_archive(request, pk):
 
     route.is_archived = True
     route.save(update_fields=["is_archived"])
+
     messages.success(
         request,
-        f"Маршрут «{route.name}» архивирован.",
+        _("Маршрут «%(name)s» архивирован.") % {
+            "name": route.name,
+        },
     )
 
     return redirect("exchange:route_list")
-
 
 # Пункты чек-листа
 
@@ -218,7 +259,7 @@ def checklist_item_create(request, route_pk):
         if form.is_valid() and _save_checklist_item(form):
             messages.success(
                 request,
-                "Пункт чек-листа добавлен.",
+                _("Пункт чек-листа добавлен."),
             )
             return redirect("exchange:route_detail", pk=route.pk)
     else:
@@ -228,9 +269,11 @@ def checklist_item_create(request, route_pk):
         request,
         "auth/form.html",
         {
-            "heading": f"Новый пункт — {route.name}",
+            "heading": _("Новый пункт — %(route)s") % {
+                "route": route.name,
+            },
             "form": form,
-            "button": "Добавить пункт",
+            "button": _("Добавить пункт"),
             "checklist_route": route,
         },
     )
@@ -255,7 +298,7 @@ def checklist_item_edit(request, pk):
         if form.is_valid() and _save_checklist_item(form):
             messages.success(
                 request,
-                "Изменения пункта чек-листа сохранены.",
+                _("Изменения пункта чек-листа сохранены."),
             )
             return redirect(
                 "exchange:route_detail",
@@ -268,9 +311,9 @@ def checklist_item_edit(request, pk):
         request,
         "auth/form.html",
         {
-            "heading": "Редактировать пункт чек-листа",
+            "heading": _("Редактировать пункт чек-листа"),
             "form": form,
-            "button": "Сохранить",
+            "button": _("Сохранить"),
             "checklist_route": item.route,
         },
     )
@@ -290,7 +333,7 @@ def checklist_item_archive(request, pk):
     item.save(update_fields=["is_archived"])
     messages.success(
         request,
-        "Пункт чек-листа архивирован.",
+        _("Пункт чек-листа архивирован."),
     )
 
     return redirect(
@@ -352,15 +395,16 @@ def student_list(request):
 @curator_required
 def participation_create(request, student_id):
     student = get_object_or_404(User, pk=student_id, role=User.Role.STUDENT)
-    profile, _ = StudentProfile.objects.get_or_create(user=student)
+    profile, profile_created = StudentProfile.objects.get_or_create(
+        user=student,
+    )
     # FR-29: участие создаётся только для СВОЕГО студента
     if profile.curator_id != request.user.id:
-        return _forbidden(request, "Этот студент закреплён за другим куратором.")
+        return _forbidden(request, ui_gettext('Этот студент закреплён за другим куратором.'))
     if not student.email_verified:
         return _forbidden(
             request,
-            "Студент ещё не подтвердил почту — "
-            "участие можно будет создать после подтверждения.")
+            ui_gettext('Студент ещё не подтвердил почту — участие можно будет создать после подтверждения.'))
     if request.method == "POST":
         form = ParticipationForm(request.POST)
         if form.is_valid():
@@ -372,8 +416,11 @@ def participation_create(request, student_id):
     else:
         form = ParticipationForm()
     return render(request, "auth/form.html", {
-        "heading": f"Новое участие — {student.email}",
-        "form": form, "button": "Создать",
+        "heading": _("Новое участие — %(email)s") % {
+            "email": student.email,
+        },
+        "form": form,
+        "button": _("Создать"),
     })
 
 
@@ -401,7 +448,11 @@ def participation_edit(request, pk):
     else:
         form = ParticipationForm(instance=p)
     return render(request, "auth/form.html", {
-        "heading": f"Участие — {p.student.email}", "form": form, "button": "Сохранить",
+        "heading": _("Участие — %(email)s") % {
+            "email": p.student.email,
+        },
+        "form": form,
+        "button": _("Сохранить"),
     })
 
 
@@ -448,8 +499,11 @@ def assign_buddy_view(request, pk):
     else:
         form = AssignBuddyForm()
     return render(request, "auth/form.html", {
-        "heading": f"Назначить buddy — {p.student.email}",
-        "form": form, "button": "Назначить",
+        "heading": _("Назначить buddy — %(email)s") % {
+            "email": p.student.email,
+        },
+        "form": form,
+        "button": _("Назначить"),
     })
 
 
@@ -495,10 +549,9 @@ def participation_advance_confirm(request, pk):
             request,
             "auth/form.html",
             {
-                "heading": "Последний этап обмена",
+                "heading": ui_gettext('Последний этап обмена'),
                 "message": (
-                    "Студент уже находится на этапе возвращения. "
-                    "Следующего этапа нет."
+                    ui_gettext('Студент уже находится на этапе возвращения. Следующего этапа нет.')
                 ),
             },
         )
@@ -565,8 +618,10 @@ def _save_checklist_item(form):
 
         form.add_error(
             "display_order",
-            "Этот номер уже занят на выбранном этапе. "
-            "Укажите другой.",
+            _(
+                "Этот номер уже занят на выбранном этапе. "
+                "Укажите другой."
+            ),
         )
         return False
 
@@ -712,7 +767,7 @@ def task_assign(request, participation_pk):
         if can_assign_item(request.user, p, item)
     ]
     if not applicable_ids:
-        return _forbidden(request, "Сейчас нет пунктов, которые вы можете назначить.")
+        return _forbidden(request, ui_gettext('Сейчас нет пунктов, которые вы можете назначить.'))
     applicable = ChecklistItem.objects.filter(pk__in=applicable_ids)
     # срок вводится в поясе вуза текущего этапа участия
     due_tz = stage_zoneinfo(p.route, p.current_stage)
@@ -730,7 +785,7 @@ def _task_assign_response(request, p, applicable, due_tz, english):
             created_count, skipped = 0, 0
             try:
                 for item in form.cleaned_data["items"]:
-                    _, created = services.assign_task(
+                    assigned_task, created = services.assign_task(
                         request.user, p, item, form.cleaned_data["due_at"])
                     created_count += int(created)
                     skipped += int(not created)
@@ -739,7 +794,10 @@ def _task_assign_response(request, p, applicable, due_tz, english):
             if skipped:
                 messages.info(
                     request,
-                    f"Повтор: {skipped} шт. уже были назначены ранее — не изменились.")
+                    _(
+                        "Уже назначенные задачи не изменены: %(count)s."
+                    ) % {"count": skipped},
+                )
             return redirect("exchange:participation_tasks", pk=p.pk)
     else:
         form = TaskAssignForm(items=applicable, due_tz=due_tz)
@@ -751,10 +809,10 @@ def _task_assign_response(request, p, applicable, due_tz, english):
             "heading": (
                 f"Assign tasks — {p.student.email}"
                 if english
-                else f"Назначить задачи — {p.student.email}"
+                else ui_gettext('Назначить задачи — %(value1)s') % {'value1': p.student.email}
             ),
             "form": form,
-            "button": "Assign tasks" if english else "Назначить",
+            "button": "Assign tasks" if english else ui_gettext('Назначить'),
             "task_participation": p,
         },
     )
@@ -784,9 +842,14 @@ def task_deadline_edit(request, pk):
             form = TaskDeadlineForm(
                 initial={"due_at": task.due_at}, due_tz=due_tz)
         return render(request, "auth/form.html", {
-            "heading": f"Срок задачи — {task.item.title}",
-            "form": form, "button": "Сохранить",
+            "heading": _("Срок задачи — %(title)s") % {
+                "title": task.item.title,
+            },
+            "form": form,
+            "button": _("Сохранить"),
+            "deadline_task": task,
         })
+
     finally:
         timezone.deactivate()
 
@@ -852,15 +915,15 @@ def my_buddy(request):
     profile = None
     reason = None
     if p is None:
-        reason = "У вас пока нет активного участия в обмене."
+        reason = ui_gettext('У вас пока нет активного участия в обмене.')
     else:
         assignment = (p.buddy_assignments
                       .filter(ended_at__isnull=True)
                       .select_related("buddy").first())
         if assignment is None:
-            reason = "Buddy пока не назначен — куратор назначит его до отъезда."
+            reason = ui_gettext('Buddy пока не назначен — куратор назначит его до отъезда.')
         elif not is_active_buddy(assignment.buddy):
-            reason = "Назначенный buddy сейчас недоступен."
+            reason = ui_gettext('Назначенный buddy сейчас недоступен.')
         else:
             buddy = assignment.buddy
             profile = BuddyProfile.objects.filter(user=buddy).first()
@@ -944,13 +1007,14 @@ def instruction_create(request, route_pk):
                     verified_at=cd["verified_at"])
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
-            messages.success(request, "Инструкция сохранена черновиком.")
+            messages.success(request, _('Инструкция сохранена черновиком.'))
             return redirect("exchange:instruction_list")
     else:
         form = InstructionForm()
     return render(request, "auth/form.html", {
-        "heading": f"Новая инструкция — {route.name}",
-        "form": form, "button": "Сохранить черновик",
+        "heading": _('Новая инструкция — %(value1)s') % {'value1': route.name},
+        "form": form, "button": _('Сохранить черновик'),
+        "is_instruction_form": True,
     })
 
 
@@ -968,7 +1032,7 @@ def instruction_edit(request, pk):
                     verified_at=cd["verified_at"])
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
-            messages.success(request, "Инструкция обновлена.")
+            messages.success(request, _('Инструкция обновлена.'))
             return redirect("exchange:instruction_list")
     else:
         form = InstructionForm(initial={
@@ -977,8 +1041,9 @@ def instruction_edit(request, pk):
             "verified_at": instruction.verified_at,
         })
     return render(request, "auth/form.html", {
-        "heading": f"Инструкция — {instruction.title}",
-        "form": form, "button": "Сохранить",
+        "heading": _('Инструкция — %(value1)s') % {'value1': instruction.title},
+        "form": form, "button": _('Сохранить'),
+        "is_instruction_form": True,
     })
 
 
@@ -990,7 +1055,7 @@ def instruction_publish(request, pk):
         services.publish_instruction(request.user, instruction)
     except (services.PermissionDenied_, ValueError) as e:
         return _forbidden(request, str(e))
-    messages.success(request, "Инструкция опубликована.")
+    messages.success(request, _('Инструкция опубликована.'))
     return redirect("exchange:instruction_list")
 
 
@@ -1002,7 +1067,7 @@ def instruction_archive(request, pk):
         services.archive_instruction(request.user, instruction)
     except (services.PermissionDenied_, ValueError) as e:
         return _forbidden(request, str(e))
-    messages.success(request, "Инструкция в архиве.")
+    messages.success(request, _('Инструкция в архиве.'))
     return redirect("exchange:instruction_list")
 
 
@@ -1015,7 +1080,7 @@ def instruction_verify(request, pk):
         services.mark_instruction_verified(request.user, instruction)
     except (services.PermissionDenied_, ValueError) as e:
         return _forbidden(request, str(e))
-    messages.success(request, "Актуальность подтверждена.")
+    messages.success(request, _('Актуальность подтверждена.'))
     return redirect("exchange:review_due")
 
 
@@ -1078,13 +1143,13 @@ def category_create(request):
                     is_active=cd["is_active"])
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
-            messages.success(request, "Категория сохранена.")
+            messages.success(request, _('Категория сохранена.'))
             return redirect("exchange:category_list")
     else:
         form = ProblemCategoryForm()
     return render(request, "auth/form.html", {
-        "heading": "Новая категория проблем",
-        "form": form, "button": "Сохранить",
+        "heading": _('Новая категория проблем'),
+        "form": form, "button": _('Сохранить'),
     })
 
 
@@ -1103,7 +1168,7 @@ def category_edit(request, pk):
                     is_active=cd["is_active"])
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
-            messages.success(request, "Категория обновлена.")
+            messages.success(request, _('Категория обновлена.'))
             return redirect("exchange:category_list")
     else:
         form = ProblemCategoryForm(initial={
@@ -1112,8 +1177,8 @@ def category_edit(request, pk):
             "is_active": category.is_active,
         })
     return render(request, "auth/form.html", {
-        "heading": f"Категория — {category.name}",
-        "form": form, "button": "Сохранить",
+        "heading": _('Категория — %(value1)s') % {'value1': category.name},
+        "form": form, "button": _('Сохранить'),
     })
 
 
@@ -1142,13 +1207,13 @@ def contact_create(request):
                     is_active=cd["is_active"])
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
-            messages.success(request, "Контакт сохранён.")
+            messages.success(request, _('Контакт сохранён.'))
             return redirect("exchange:contact_list")
     else:
         form = ResponsibleContactForm()
     return render(request, "auth/form.html", {
-        "heading": "Новый контакт ответственного",
-        "form": form, "button": "Сохранить",
+        "heading": _('Новый контакт ответственного'),
+        "form": form, "button": _('Сохранить'),
     })
 
 
@@ -1170,7 +1235,7 @@ def contact_edit(request, pk):
                     is_active=cd["is_active"])
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
-            messages.success(request, "Контакт обновлён.")
+            messages.success(request, _('Контакт обновлён.'))
             return redirect("exchange:contact_list")
     else:
         form = ResponsibleContactForm(initial={
@@ -1181,8 +1246,8 @@ def contact_edit(request, pk):
             "is_active": contact.is_active,
         })
     return render(request, "auth/form.html", {
-        "heading": f"Контакт — {contact.name}",
-        "form": form, "button": "Сохранить",
+        "heading": _('Контакт — %(value1)s') % {'value1': contact.name},
+        "form": form, "button": _('Сохранить'),
     })
 
 
@@ -1194,7 +1259,7 @@ def contact_verify(request, pk):
         services.mark_contact_verified(request.user, contact)
     except (services.PermissionDenied_, ValueError) as e:
         return _forbidden(request, str(e))
-    messages.success(request, "Проверка контакта отмечена.")
+    messages.success(request, _('Проверка контакта отмечена.'))
     return redirect("exchange:contact_list")
 
 
@@ -1225,13 +1290,16 @@ def routing_create(request, route_pk):
                     priority=cd["priority"])
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
-            messages.success(request, "Правило сохранено.")
+            messages.success(request, _('Правило сохранено.'))
             return redirect("exchange:routing_list", route_pk=route.pk)
     else:
         form = HelpRoutingForm()
+
     return render(request, "auth/form.html", {
-        "heading": f"Новое правило помощи — {route.name}",
-        "form": form, "button": "Сохранить",
+        "heading": _('Новое правило помощи — %(value1)s') % {'value1': route.name},
+        "form": form,
+        "button": _('Сохранить'),
+        "help_routing_route": route,
     })
 
 
@@ -1247,7 +1315,7 @@ def routing_archive(request, pk):
             is_archived=True)
     except (services.PermissionDenied_, ValueError) as e:
         return _forbidden(request, str(e))
-    messages.success(request, "Правило в архиве.")
+    messages.success(request, _('Правило в архиве.'))
     return redirect("exchange:routing_list", route_pk=routing.route_id)
 
 
@@ -1289,7 +1357,7 @@ def my_help(request):
                      .first())
     if participation is None:
         return _forbidden(
-            request, "У вас нет активного участия в обмене.")
+            request, ui_gettext('У вас нет активного участия в обмене.'))
     return redirect("exchange:help_page", participation_pk=participation.pk)
 
 

@@ -827,3 +827,118 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--focus); }
   padding-top: 20px;
   border-top: 1px solid #ded9ef;
 }
+
+
+.instruction-form-card {
+  max-width: 760px;
+}
+
+.instruction-form-card .instruction-body {
+  min-height: 240px;
+  resize: vertical;
+}
+
+.instruction-status {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.instruction-status--draft {
+  background: #fff2dc;
+  color: #795000;
+}
+
+.instruction-status--published {
+  background: #edf7f1;
+  color: #286344;
+}
+
+.instruction-status--archived {
+  background: #eeeeef;
+  color: #625d77;
+}
+
+.instruction-preview {
+  margin: 20px 0;
+}
+
+.instruction-preview summary {
+  color: var(--link);
+  cursor: pointer;
+}
+
+.instruction-preview summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.instruction-preview > div {
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+
+.catalog-item .auth-navigation > form,
+.catalog-item .auth-navigation > form > button {
+  width: 100%;
+}
+
+.instruction-text {
+  margin: 20px 0 24px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+
+/* Переключатель языка рядом с кабинетом и выходом. */
+.header-language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--accent);
+  border-radius: 13px;
+  background: var(--card-bg);
+  flex-shrink: 0;
+}
+
+.header-language-switch a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 38px;
+  padding: 6px;
+  border-radius: 9px;
+  color: var(--link);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.header-language-switch a[aria-current="true"] {
+  background: var(--focus);
+  color: white;
+  font-weight: 700;
+}
+
+.header-language-switch a:hover {
+  background: #e1dcff;
+  color: var(--focus);
+}
+
+.header-language-switch a[aria-current="true"]:hover {
+  background: var(--focus);
+  color: white;
+}
+
+/* На узком экране кнопки переносятся без наложений. */
+.site-header {
+  flex-wrap: wrap;
+}
+
+.header-actions {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

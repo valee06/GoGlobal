@@ -1,19 +1,18 @@
 {% extends "auth/base.html" %}
-{% load l10n %}
+{% load i18n l10n %}
 
-{% block title %}Мои студенты — GoGlobal{% endblock %}
+{% block title %}{% translate "Мои студенты" %} — GoGlobal{% endblock %}
 
 {% block content %}
 <section class="auth-card catalog-card" aria-labelledby="students-heading">
   <h1 id="students-heading" class="auth-heading">
-    Мои студенты
+    {% translate "Мои студенты" %}
   </h1>
 
   {% include "exchange/_messages.html" %}
 
   <p class="auth-message">
-    Здесь отображаются студенты, закреплённые за вами.
-    Создайте участие, чтобы выбрать маршрут и этап обмена.
+    {% translate "Здесь отображаются студенты, закреплённые за вами. Создайте участие, чтобы выбрать маршрут и этап обмена." %}
   </p>
 
   <ul class="catalog-list">
@@ -25,7 +24,7 @@
 
         <dl class="catalog-details">
           <div>
-            <dt>Почта</dt>
+            <dt>{% translate "Электронная почта" %}</dt>
             <dd>{{ profile.user.email }}</dd>
           </div>
         </dl>
@@ -33,157 +32,179 @@
         {% for participation in profile.user.active_participations %}
           <dl class="catalog-details">
             <div>
-              <dt>Маршрут</dt>
+              <dt>{% translate "Маршрут обмена" %}</dt>
               <dd>{{ participation.route.name }}</dd>
             </div>
 
             <div>
-              <dt>Этап</dt>
-              <dd>{{ participation.get_current_stage_display }}</dd>
+              <dt>{% translate "Этап обмена" %}</dt>
+              <dd>
+                {% translate participation.get_current_stage_display %}
+              </dd>
             </div>
           </dl>
+
           <div class="student-buddy">
-            <h3 class="catalog-name">Назначенный buddy</h3>
+            <h3 class="catalog-name">
+              {% translate "Назначенный buddy" %}
+            </h3>
 
             {% for assignment in participation.ui_buddy_assignments %}
               <dl class="catalog-details">
                 <div>
-                  <dt>Имя</dt>
+                  <dt>{% translate "Имя и фамилия" %}</dt>
                   <dd>
                     {{ assignment.buddy.full_name|default:assignment.buddy.email }}
                   </dd>
                 </div>
 
                 <div>
-                  <dt>Почта</dt>
+                  <dt>{% translate "Электронная почта" %}</dt>
                   <dd>{{ assignment.buddy.email }}</dd>
                 </div>
 
                 <div>
-                  <dt>Дата назначения</dt>
+                  <dt>{% translate "Дата назначения" %}</dt>
                   <dd>{{ assignment.assigned_at|date:"d.m.Y" }}</dd>
                 </div>
               </dl>
-                            <a
+
+              <a
                 class="secondary-button"
-                href="{% url 'exchange:end_assignment_confirm' assignment.pk %}"
+                href="{% url 'exchange:end_assignment_confirm' assignment.pk %}?lang={{ ui_language|urlencode }}"
               >
-                Завершить назначение buddy
+                {% translate "Завершить назначение buddy" %}
               </a>
             {% empty %}
               <p class="auth-message">
-                Buddy пока не назначен. Выберите помощника
-                кнопкой «Назначить или заменить buddy».
+                {% translate "Buddy пока не назначен. Выберите помощника кнопкой «Назначить или заменить buddy»." %}
               </p>
             {% endfor %}
           </div>
+
           <div class="student-progress">
-            <h3 class="catalog-name">Прогресс по этапам</h3>
+            <h3 class="catalog-name">
+              {% translate "Прогресс по этапам" %}
+            </h3>
 
             {% for row in participation.ui_progress %}
               <div class="student-progress-stage">
                 <p>
-                  <strong>{{ row.label }} — {{ row.percent }}%</strong>
+                  <strong>
+                    {% translate row.label %} — {{ row.percent }}%
+                  </strong>
                 </p>
 
                 <p class="field-help">
-                  Подтверждено {{ row.confirmed }} из {{ row.total }}
+                  {% blocktranslate with confirmed=row.confirmed total=row.total %}Подтверждено {{ confirmed }} из {{ total }}{% endblocktranslate %}
                 </p>
+
+                {% translate row.label as stage_label %}
 
                 {% if row.total %}
                   <progress
                     class="task-progress"
                     value="{{ row.confirmed|unlocalize }}"
                     max="{{ row.total|unlocalize }}"
-                    aria-label="Подтверждённые задачи: {{ row.label }}"
+                    aria-label="{% blocktranslate %}Подтверждённые задачи: {{ stage_label }}{% endblocktranslate %}"
                   ></progress>
                 {% else %}
                   <progress
                     class="task-progress"
                     value="0"
                     max="1"
-                    aria-label="{{ row.label }}: задачи не назначены"
+                    aria-label="{% blocktranslate %}{{ stage_label }}: задачи не назначены{% endblocktranslate %}"
                   ></progress>
                 {% endif %}
 
                 <p class="field-help">
-                  На проверке: {{ row.awaiting }}.
-                  Просрочено: {{ row.overdue }}.
+                  {% blocktranslate with awaiting=row.awaiting overdue=row.overdue %}На проверке: {{ awaiting }}. Просрочено: {{ overdue }}.{% endblocktranslate %}
                 </p>
               </div>
             {% endfor %}
           </div>
 
-          <nav class="auth-navigation" aria-label="Действия с участием студента">
+          <nav
+            class="auth-navigation"
+            aria-label="{% translate 'Действия с участием студента' %}"
+          >
             <a
               class="secondary-button"
-              href="{% url 'exchange:participation_edit' participation.pk %}"
+              href="{% url 'exchange:participation_edit' participation.pk %}?lang={{ ui_language|urlencode }}"
             >
-              Редактировать участие
+              {% translate "Редактировать участие" %}
             </a>
 
             <a
               class="secondary-button"
-              href="{% url 'exchange:participation_tasks' participation.pk %}"
+              href="{% url 'exchange:participation_tasks' participation.pk %}?lang={{ ui_language|urlencode }}"
             >
-              Задачи и прогресс
+              {% translate "Задачи и прогресс" %}
             </a>
-              <a
+
+            <a
               class="secondary-button"
-              href="{% url 'exchange:assign_buddy' participation.pk %}"
+              href="{% url 'exchange:assign_buddy' participation.pk %}?lang={{ ui_language|urlencode }}"
             >
-              Назначить или заменить buddy
+              {% translate "Назначить или заменить buddy" %}
             </a>
+
             {% if participation.current_stage < 3 %}
               <a
                 class="secondary-button"
-                href="{% url 'exchange:participation_advance_confirm' participation.pk %}"
+                href="{% url 'exchange:participation_advance_confirm' participation.pk %}?lang={{ ui_language|urlencode }}"
               >
-                На следующий этап
+                {% translate "На следующий этап" %}
               </a>
             {% endif %}
           </nav>
+
         {% empty %}
           <p class="auth-message">
-            Активное участие в обмене ещё не создано.
+            {% translate "Активное участие в обмене ещё не создано." %}
           </p>
 
           <a
             class="secondary-button"
-            href="{% url 'exchange:participation_create' profile.user.pk %}"
+            href="{% url 'exchange:participation_create' profile.user.pk %}?lang={{ ui_language|urlencode }}"
           >
-            Создать участие
+            {% translate "Создать участие" %}
           </a>
         {% endfor %}
       </li>
+
     {% empty %}
       <li class="catalog-empty">
-        <p class="catalog-name">Студентов пока нет</p>
+        <h2 class="catalog-name">
+          {% translate "Студентов пока нет" %}
+        </h2>
         <p>
-          Создайте код приглашения и передайте его студенту
-          для регистрации.
+          {% translate "Создайте код приглашения и передайте его студенту для регистрации." %}
         </p>
       </li>
     {% endfor %}
   </ul>
 
-  <nav class="auth-navigation" aria-label="Навигация">
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
     <a
       class="secondary-button"
-      href="{% url 'exchange:task_review_queue' %}"
+      href="{% url 'exchange:task_review_queue' %}?lang={{ ui_language|urlencode }}"
     >
-      Очередь проверки задач
+      {% translate "Очередь проверки задач" %}
     </a>
 
     <a
       class="secondary-button"
-      href="{% url 'auth:invitations' %}"
+      href="{% url 'auth:invitations' %}?lang={{ ui_language|urlencode }}"
     >
-      Приглашения студентов
+      {% translate "Приглашения студентов" %}
     </a>
 
-    <a class="secondary-button" href="{% url 'home' %}">
-      В кабинет
+    <a
+      class="secondary-button"
+      href="{% url 'home' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% translate "← В кабинет" %}
     </a>
   </nav>
 </section>

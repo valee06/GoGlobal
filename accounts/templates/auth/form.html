@@ -6,22 +6,36 @@
 {% endblock %}
 
 {% block content %}
-<section class="auth-card" aria-labelledby="page-heading">
-  <h1 id="page-heading" class="auth-heading">
+<section
+  class="auth-card{% if is_instruction_form %} instruction-form-card{% endif %}"
+  aria-labelledby="page-heading"
+>
+    <h1 id="page-heading" class="auth-heading">
     {% translate heading|default:"GoGlobal" %}
   </h1>
+
+  {% if is_instruction_form %}
+    <p class="auth-message">
+      {% if ui_language == "en" %}
+        Saving does not publish the instruction.
+        Publication is a separate action.
+      {% else %}
+        Сохранение не публикует инструкцию.
+        Черновик доступен для подготовки материала;
+        публикация выполняется отдельным действием.
+      {% endif %}
+    </p>
+  {% endif %}
 
   {% if request.resolver_match.namespace == "exchange" %}
     {% if request.resolver_match.url_name == "participation_create" %}
       <p class="auth-message">
-        Укажите маршрут и текущий этап обмена студента.
-        Назначение buddy выполняется отдельно.
+                {% translate "Укажите маршрут и текущий этап обмена студента. Назначение buddy выполняется отдельно." %}
       </p>
 
     {% elif request.resolver_match.url_name == "participation_edit" %}
       <p class="auth-message">
-        Здесь можно изменить маршрут участия.
-        Для смены этапа используйте кнопку «На следующий этап» в карточке студента.
+        {% translate "Здесь можно изменить маршрут участия. Для смены этапа используйте кнопку «На следующий этап» в карточке студента." %}
       </p>
     {% endif %}
   {% endif %}
@@ -260,7 +274,7 @@
     ></script>
   {% endif %}
 
-  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+      {% include "auth/_form_navigation.html" %}
         {% if request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "university_create" or request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "university_edit" %}
       <a
         class="secondary-button"
@@ -322,7 +336,46 @@
         {% endif %}
       </a>
 
-    {% elif task_participation %}c
+            {% elif is_instruction_form %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:instruction_list' %}"
+      >
+        {% if ui_language == "en" %}
+          Back to instructions
+        {% else %}
+          К списку инструкций
+        {% endif %}
+      </a>
+        {% elif request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "category_create" or request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "category_edit" %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:category_list' %}"
+      >
+        К категориям помощи
+      </a>
+
+       {% elif request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "contact_create" or request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "contact_edit" %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:contact_list' %}"
+      >
+        К контактам ответственных
+      </a>
+
+        {% elif help_routing_route %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:routing_list' help_routing_route.pk %}"
+      >
+        {% if ui_language == "en" %}
+  Back
+{% else %}
+  Назад
+{% endif %}
+      </a>
+
+    {% elif task_participation %}
       <a
         class="secondary-button"
         href="{% url 'exchange:participation_tasks' task_participation.pk %}"
@@ -364,14 +417,7 @@
         {% translate "Запросить новый код" %}
       </a>
 
-    {% else %}
-      <a
-        class="secondary-button"
-        href="{% url 'welcome' %}?lang={{ ui_language|urlencode }}"
-      >
-        {% translate "На главную" %}
-      </a>
-    {% endif %}
+        {% endif %}
   </nav>
 </section>
 

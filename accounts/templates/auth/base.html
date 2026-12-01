@@ -3,104 +3,131 @@
 <html lang="{{ ui_language|default:'ru' }}">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <link
     rel="icon"
     type="image/png"
     href="{% static 'accounts/images/favicon.png' %}?v=2"
   >
-  <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <title>{% block title %}GoGlobal{% endblock %}</title>
 
   <link
     rel="stylesheet"
-    href="{% static 'accounts/css/auth.css' %}?v=13"
+    href="{% static 'accounts/css/auth.css' %}?v=18"
   >
 </head>
+
 <body class="{% if hide_header %}entry-page{% endif %}">
   <a class="skip-link" href="#main-content">
-    {% if english %}
+    {% if ui_language == "en" %}
       Skip to content
     {% else %}
       Перейти к содержимому
     {% endif %}
   </a>
 
-    <header class="site-header">
-      <a
-        class="brand"
-        href="{% if user.is_authenticated %}{% url 'home' %}{% else %}{% url 'welcome' %}?lang={{ ui_language|urlencode }}{% endif %}"
-      >
-            <img
-                class="brand-logo"
-                src="{% static 'accounts/images/logo.png' %}"
-                alt=""
-                width="40"
-                height="40"
-            >
-            <span>GoGlobal</span>
-        </a>
-    {% if user.is_authenticated and not hide_header %}
-  {% if user.is_authenticated and not hide_header %}
-  <div class="header-actions">
+  <header class="site-header">
     <a
-  class="header-account-link"
-  href="{% url 'home' %}"
-  aria-label="{% if ui_language == 'en' %}My account{% else %}Личный кабинет{% endif %}"
-  title="{% if ui_language == 'en' %}My account{% else %}Личный кабинет{% endif %}"
->
-  <svg
-    width="26"
-    height="26"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.8"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-    focusable="false"
-  >
-    <path d="m3 10 9-7 9 7"/>
-    <path d="M5 9v12h14V9"/>
-    <path d="M9 21v-7h6v7"/>
-  </svg>
-</a>
-    <form
-    class="header-logout"
-    method="post"
-    action="{% url 'auth:logout' %}"
-  >
-    {% csrf_token %}
-
-    <button
-      class="logout-icon-button"
-      type="submit"
-      aria-label="{% if ui_language == 'en' %}Log out{% else %}Выйти из аккаунта{% endif %}"
-      title="{% if ui_language == 'en' %}Log out{% else %}Выйти из аккаунта{% endif %}"
+      class="brand"
+      href="{% if user.is_authenticated %}{% url 'home' %}{% else %}{% url 'welcome' %}?lang={{ ui_language|urlencode }}{% endif %}"
     >
-      <svg
-        width="26"
-        height="26"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-        focusable="false"
+      <img
+        class="brand-logo"
+        src="{% static 'accounts/images/logo.png' %}"
+        alt=""
+        width="40"
+        height="40"
       >
-        <path d="M9 4H4v16h5"/>
-        <path d="M9 12h12"/>
-        <path d="m16 7 5 5-5 5"/>
-      </svg>
-    </button>
-  </form>
-  </div>
-{% endif %}
-{% endif %}
-      </header>
+      <span>GoGlobal</span>
+    </a>
+
+    {% if user.is_authenticated and not hide_header %}
+      <div class="header-actions">
+        {% if user.role == "curator" or user.role == "student" %}
+          <nav
+            class="header-language-switch"
+            aria-label="{% if ui_language == 'en' %}Interface language{% else %}Язык интерфейса{% endif %}"
+          >
+            <a
+              href="{% querystring lang='ru' %}"
+              lang="ru"
+              aria-label="Русский"
+              {% if ui_language == "ru" %}aria-current="true"{% endif %}
+            >
+              RU
+            </a>
+
+            <a
+              href="{% querystring lang='en' %}"
+              lang="en"
+              aria-label="English"
+              {% if ui_language == "en" %}aria-current="true"{% endif %}
+            >
+              EN
+            </a>
+          </nav>
+        {% endif %}
+
+        <a
+          class="header-account-link"
+          href="{% url 'home' %}"
+          aria-label="{% if ui_language == 'en' %}My account{% else %}Личный кабинет{% endif %}"
+          title="{% if ui_language == 'en' %}My account{% else %}Личный кабинет{% endif %}"
+        >
+          <svg
+            width="26"
+            height="26"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="m3 10 9-7 9 7"/>
+            <path d="M5 9v12h14V9"/>
+            <path d="M9 21v-7h6v7"/>
+          </svg>
+        </a>
+
+        <form
+          class="header-logout"
+          method="post"
+          action="{% url 'auth:logout' %}"
+        >
+          {% csrf_token %}
+
+          <button
+            class="logout-icon-button"
+            type="submit"
+            aria-label="{% if ui_language == 'en' %}Log out{% else %}Выйти из аккаунта{% endif %}"
+            title="{% if ui_language == 'en' %}Log out{% else %}Выйти из аккаунта{% endif %}"
+          >
+            <svg
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M9 4H4v16h5"/>
+              <path d="M9 12h12"/>
+              <path d="m16 7 5 5-5 5"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+    {% endif %}
+  </header>
 
   <main id="main-content" class="auth-layout" tabindex="-1">
     {% block content %}{% endblock %}

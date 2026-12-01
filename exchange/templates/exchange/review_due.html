@@ -1,44 +1,47 @@
 {% extends "auth/base.html" %}
+{% load i18n %}
 
-{% block title %}Перепроверка актуальности — GoGlobal{% endblock %}
+{% block title %}{% translate "Перепроверка актуальности — GoGlobal" %}{% endblock %}
 
 {% block content %}
-<h1>Требуют перепроверки</h1>
+<section class="auth-card catalog-card">
+<h1 class="auth-heading">{% translate "Требуют перепроверки" %}</h1>
 {% include "exchange/_messages.html" %}
 
-<h2>Инструкции</h2>
+<h2 class="catalog-name">{% translate "Инструкции" %}</h2>
 {% for instruction in stale_instructions %}
   <h3>{{ instruction.title }} — {{ instruction.route.name }}</h3>
-  <p>Проверена: {% if instruction.verified_at %}{{ instruction.verified_at }}{% else %}никогда{% endif %}</p>
-  <p><a href="{% url 'exchange:instruction_edit' instruction.pk %}">Обновить</a></p>
-  <form method="post" action="{% url 'exchange:instruction_verify' instruction.pk %}">
+  <p>{% translate "Проверена:" %} {% if instruction.verified_at %}{{ instruction.verified_at }}{% else %}{% translate "никогда" %}{% endif %}</p>
+  <p><a href="{% url 'exchange:instruction_edit' instruction.pk %}?lang={{ ui_language|urlencode }}">{% translate "Обновить" %}</a></p>
+  <form class="auth-navigation" method="post" action="{% url 'exchange:instruction_verify' instruction.pk %}?lang={{ ui_language|urlencode }}">
     {% csrf_token %}
-    <button type="submit">Подтвердить актуальность</button>
+    <button class="secondary-button" type="submit">{% translate "Подтвердить актуальность" %}</button>
   </form>
-  <form method="post" action="{% url 'exchange:instruction_archive' instruction.pk %}">
+  <form class="auth-navigation" method="post" action="{% url 'exchange:instruction_archive' instruction.pk %}?lang={{ ui_language|urlencode }}">
     {% csrf_token %}
-    <button type="submit">В архив</button>
+    <button class="secondary-button" type="submit">{% translate "В архив" %}</button>
   </form>
 {% empty %}
-  <p>Просроченных инструкций нет.</p>
+  <p>{% translate "Просроченных инструкций нет." %}</p>
 {% endfor %}
 
-<h2>Контакты ответственных</h2>
+<h2 class="catalog-name">{% translate "Контакты ответственных" %}</h2>
 {% for contact in stale_contacts %}
   <h3>{{ contact.name }}</h3>
-  <p>Проверен: {% if contact.verified_at %}{{ contact.verified_at }}{% else %}никогда{% endif %}</p>
-  <p><a href="{% url 'exchange:contact_edit' contact.pk %}">Обновить</a></p>
-  <form method="post" action="{% url 'exchange:contact_verify' contact.pk %}">
+  <p>{% translate "Проверен:" %} {% if contact.verified_at %}{{ contact.verified_at }}{% else %}{% translate "никогда" %}{% endif %}</p>
+  <p><a href="{% url 'exchange:contact_edit' contact.pk %}?lang={{ ui_language|urlencode }}">{% translate "Обновить" %}</a></p>
+  <form class="auth-navigation" method="post" action="{% url 'exchange:contact_verify' contact.pk %}?lang={{ ui_language|urlencode }}">
     {% csrf_token %}
-    <button type="submit">Отметить проверку</button>
+    <button class="secondary-button" type="submit">{% translate "Отметить проверку" %}</button>
   </form>
 {% empty %}
-  <p>Непроверенных контактов нет.</p>
+  <p>{% translate "Непроверенных контактов нет." %}</p>
 {% endfor %}
 
 <hr>
 <p>
-  <a href="{% url 'exchange:instruction_list' %}">Инструкции</a> |
-  <a href="{% url 'home' %}">В кабинет</a>
+  <a href="{% url 'exchange:instruction_list' %}?lang={{ ui_language|urlencode }}">{% translate "Инструкции" %}</a> |
+  <a href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "В кабинет" %}</a>
 </p>
+</section>
 {% endblock %}

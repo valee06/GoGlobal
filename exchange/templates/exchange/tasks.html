@@ -246,6 +246,18 @@
     class="auth-navigation"
     aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
   >
+      {% if participation %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:route_instructions' participation.route.pk %}"
+      >
+        {% if ui_language == "en" %}
+          Route instructions
+        {% else %}
+          Инструкции маршрута
+        {% endif %}
+      </a>
+    {% endif %}
     <a class="secondary-button" href="{% url 'home' %}">
       {% if ui_language == "en" %}
         My account
