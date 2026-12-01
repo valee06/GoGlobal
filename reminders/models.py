@@ -22,6 +22,12 @@ class Reminder(models.Model):
     # UTC-момент отправки; timezone пользователя в уникальный ключ не входит.
     scheduled_at = models.DateTimeField()
 
+    # Дедлайн задачи, для которого рассчитана эта запись.
+    # Позволяет отличить перенос срока от повторного пересчёта.
+    source_due_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
     status = models.CharField(
         max_length=24,
         choices=ReminderStatus.choices,
