@@ -481,6 +481,36 @@ def published_instructions(route, *, for_ai=False, now=None):
         qs = qs.filter(verified_at__gt=threshold)
     return qs
 
+# лимит контекста адаптера YandexAdapter.generate
+AI_CONTEXT_MAX_CHARS = 20000
+
+
+def ai_knowledge_context(route, *, now=None):
+    """Материалы базы знаний для AI-адаптера одной строкой.
+
+    Только опубликованные проверенные инструкции маршрута
+    (published_instructions с for_ai=True); каждая — с идентификатором
+    источника и датой проверки, как требует раздел «Ответ ИИ» ТЗ.
+    Материал, не влезающий в лимит адаптера, отбрасывается целиком:
+    обрезанный посередине источник дал бы модели искажённое основание.
+    Пустая база знаний возвращает пустую строку — адаптер ответит
+    no_context, и интерфейс предложит переход к UC-05.
+    """
+    parts = []
+    size = 0
+    instructions = published_instructions(route, for_ai=True,
+                                          now=now).order_by("id")
+    for ins in instructions:
+        block = (f"[{ins.pk}] {ins.title}\n"
+                 f"Источник: {ins.source}\n"
+                 f"Проверено: {ins.verified_at:%d.%m.%Y}\n"
+                 f"{ins.body}")
+        if size + len(block) > AI_CONTEXT_MAX_CHARS:
+            continue  # слишком длинный материал пропускаем целиком
+        parts.append(block)
+        size += len(block) + 2  # разделитель между материалами
+    return "\n\n".join(parts)
+
 
 def save_category(user, category=None, *, name, description="",
                   display_order=0, is_active=True):

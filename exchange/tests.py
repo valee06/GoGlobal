@@ -1138,7 +1138,8 @@ from django.test import override_settings
 
 from .models import (HelpRouting, Instruction, InstructionStatus,
                      ProblemCategory, ResponsibleContact)
-from .services import (archive_instruction, change_stage, complete_exchange,
+from .services import (ai_knowledge_context, archive_instruction,
+                       change_stage, complete_exchange,
                        help_entries, mark_contact_verified,
                        mark_instruction_verified, publish_instruction,
                        published_instructions, save_category, save_contact,
@@ -1374,6 +1375,40 @@ class InstructionServiceTests(TestCase):
                          verified_at=timezone.now())
         task.refresh_from_db()
         self.assertEqual(task.due_at, due)
+    
+    def test_ai_knowledge_context_contract(self):
+        """контекст для адаптера: строка с источниками и датами."""
+        ins = save_instruction(self.curator, None, **self._full())
+        publish_instruction(self.curator, ins)
+        stale = save_instruction(self.curator, None, **self._full(
+            title="Старая",
+            verified_at=timezone.now() - timedelta(days=365)))
+        publish_instruction(self.curator, stale)
+        context = ai_knowledge_context(self.route)
+        self.assertIsInstance(context, str)
+        self.assertIn(f"[{ins.pk}]", context)          # id источника
+        self.assertIn("https://uni.example/visa", context)
+        self.assertIn("Проверено:", context)           # дата проверки
+        self.assertIn("Текст", context)                # тело инструкции
+        self.assertNotIn("Старая", context)  # просроченные отсечены
+        self.assertLessEqual(len(context), 20000)      # лимит адаптера
+
+    def test_ai_knowledge_context_empty_route_gives_empty_string(self):
+        self.assertEqual(ai_knowledge_context(self.route), "")
+        # адаптер на пустой контекст отвечает no_context -> UC-05
+
+    def test_ai_knowledge_context_never_truncates_material(self):
+        """слишком длинный материал пропускается целиком."""
+        big = save_instruction(self.curator, None, **self._full(
+            title="Большая", body="x" * 25000))
+        publish_instruction(self.curator, big)
+        small = save_instruction(self.curator, None,
+                                 **self._full(title="Малая"))
+        publish_instruction(self.curator, small)
+        context = ai_knowledge_context(self.route)
+        self.assertIn("Малая", context)
+        self.assertNotIn("Большая", context)
+        self.assertLessEqual(len(context), 20000)
 
 
 class InstructionViewTests(TestCase):
