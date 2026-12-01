@@ -261,3 +261,52 @@ PostgreSQL установлен на компьютере напрямую, ша
 Площадка для стенда ещё не выбрана. Поэтому здесь не указаны адрес сервера, способ доставки образа, команды управления сервисом и место хранения резервных копий. Их нужно заполнить после выбора площадки.
 
 Текущий локальный `docker-compose.yml` запускает Django через `runserver`, предназначенный для разработки. Сам по себе этот файл не является готовой публичной production-конфигурацией.
+
+## Локальный стенд проверки интерфейса
+
+Стенд использует отдельную базу `goglobal_acceptance`.
+Приложение доступно только на http://127.0.0.1:8001.
+Внешняя отправка писем отключена.
+
+### Первый запуск
+
+```bash
+docker compose -f docker-compose.acceptance.yml build web
+docker compose -f docker-compose.acceptance.yml up -d db
+docker compose -f docker-compose.acceptance.yml run --rm web python manage.py migrate
+docker compose -f docker-compose.acceptance.yml run --rm web python manage.py loaddata testdata/acceptance/reminders_100.json
+docker compose -f docker-compose.acceptance.yml run --rm web python manage.py prepare_acceptance_users
+docker compose -f docker-compose.acceptance.yml up -d web
+```
+
+Фикстуру загружают только при первоначальной подготовке пустой базы.
+Повторная загрузка может перезаписать результаты ручных проверок.
+
+Тестовые аккаунты:
+
+- Куратор: `d10-curator@example.invalid`.
+- Buddy: `d10-buddy@example.invalid`.
+- Студенты: `d10-student-01@example.invalid` — `d10-student-10@example.invalid`.
+- Общий локальный пароль: `Acceptance123!`.
+
+Аккаунты уже имеют подтверждённую почту и одобрение.
+Вход под ними не проверяет регистрацию или получение почтового кода.
+Этот стенд не предназначен для публичного развёртывания.
+
+### Повторный запуск
+
+```bash
+docker compose -f docker-compose.acceptance.yml up -d
+```
+
+После изменения кода сначала пересоберите образ:
+
+```bash
+docker compose -f docker-compose.acceptance.yml up -d --build web
+```
+
+### Остановка с сохранением данных
+
+```bash
+docker compose -f docker-compose.acceptance.yml stop
+```
