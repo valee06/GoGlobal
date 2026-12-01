@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "accounts",
     "exchange",
     "reminders",
+    "ai.apps.AIConfig",
 ]
 
 MIDDLEWARE = [
