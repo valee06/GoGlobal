@@ -453,6 +453,25 @@ class RouteChangeTests(TestCase):
         task = PersonalTask.objects.get()
         self.assertTrue(task.is_archived)
 
+    def test_progress_ignores_previous_route_tasks(self):
+        # сценарий бага: задачи старого маршрута невидимы, но считаются
+        t1, _ = assign_task(self.curator, self.p, self.item_a1)
+        t2, _ = assign_task(self.curator, self.p, self.item_a2)
+        submit_task(self.student, t1)
+        review_task(self.curator, PersonalTask.objects.get(pk=t1.pk), approve=True)
+        submit_task(self.student, t2)
+        review_task(self.curator, PersonalTask.objects.get(pk=t2.pk), approve=True)
+        change_route(self.curator, self.p, self.route_b)
+        self.p.refresh_from_db()
+        t3, _ = assign_task(self.curator, self.p, self.item_b1)
+        submit_task(self.student, t3)
+        review_task(self.curator, PersonalTask.objects.get(pk=t3.pk), approve=True)
+        row = stage_progress(self.p)[Stage.PREPARATION]
+        # видна и должна считаться только задача нового маршрута: 1 из 1
+        self.assertEqual(row["total"], 1)
+        self.assertEqual(row["confirmed"], 1)
+        self.assertEqual(row["percent"], 100)
+
 
 class TaskReactivationTests(TestCase):
     """Возврат студента на прежний маршрут: задачи назначаются заново."""

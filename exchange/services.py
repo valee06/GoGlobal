@@ -368,8 +368,9 @@ def review_task(user, task, approve, comment=""):
 
 def stage_progress(participation):
     """прогресс по этапам — confirmed этапа / все задачи этапа x 100.
-
-    Архивные задачи учитываются в статистике своего этапа. Отдельно
+    Архивные задачи учитываются в статистике своего этапа. Задачи
+    прежнего маршрута (архивированные при смене маршрута) в статистику
+    не входят: считается ровно то, что видно в списках. Отдельно
     считаются задачи на проверке и просроченные. Пустой этап даёт 0%
     без деления на ноль. Возвращает {stage: {...}} для всех этапов.
     """
@@ -380,6 +381,9 @@ def stage_progress(participation):
     }
     now = timezone.now()
     for task in participation.tasks.select_related("item"):
+        # пункт задачи принадлежит прежнему маршруту — не считаем её
+        if task.item.route_id != participation.route_id:
+            continue
         row = stats[task.item.stage]
         row["total"] += 1
         if task.status == TaskStatus.CONFIRMED:
