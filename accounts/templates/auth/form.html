@@ -6,10 +6,39 @@
 {% endblock %}
 
 {% block content %}
-<section class="auth-card" aria-labelledby="page-heading">
-  <h1 id="page-heading" class="auth-heading">
+<section
+  class="auth-card{% if is_instruction_form %} instruction-form-card{% endif %}"
+  aria-labelledby="page-heading"
+>
+    <h1 id="page-heading" class="auth-heading">
     {% translate heading|default:"GoGlobal" %}
   </h1>
+
+  {% if is_instruction_form %}
+    <p class="auth-message">
+      {% if ui_language == "en" %}
+        Saving does not publish the instruction.
+        Publication is a separate action.
+      {% else %}
+        Сохранение не публикует инструкцию.
+        Черновик доступен для подготовки материала;
+        публикация выполняется отдельным действием.
+      {% endif %}
+    </p>
+  {% endif %}
+
+  {% if request.resolver_match.namespace == "exchange" %}
+    {% if request.resolver_match.url_name == "participation_create" %}
+      <p class="auth-message">
+                {% translate "Укажите маршрут и текущий этап обмена студента. Назначение buddy выполняется отдельно." %}
+      </p>
+
+    {% elif request.resolver_match.url_name == "participation_edit" %}
+      <p class="auth-message">
+        {% translate "Здесь можно изменить маршрут участия. Для смены этапа используйте кнопку «На следующий этап» в карточке студента." %}
+      </p>
+    {% endif %}
+  {% endif %}
 
   {% if message %}
     <p class="auth-message">{% translate message %}</p>
@@ -60,7 +89,7 @@
         {% else %}
           <div class="field-row{% if field.errors %} has-error{% endif %}">
             <div class="field-main">
-              {% if field.field.widget.input_type == "checkbox" %}
+                            {% if field.name == "consent_personal_data" %}
                 <div class="checkbox-row">
                   {{ field }}
 
@@ -90,6 +119,30 @@
                       <span class="required-mark" aria-hidden="true">*</span>
                     {% endif %}
                   </div>
+                </div>
+
+              {% elif field.field.widget.allow_multiple_selected and field.field.widget.input_type == "checkbox" %}
+                <fieldset class="role-fieldset">
+                  <legend>
+                    {% translate field.label %}
+                    {% if field.field.required %}
+                      <span class="required-mark" aria-hidden="true">*</span>
+                    {% endif %}
+                  </legend>
+
+                  {{ field }}
+                </fieldset>
+
+              {% elif field.field.widget.input_type == "checkbox" %}
+                <div class="checkbox-row">
+                  {{ field }}
+
+                  <label for="{{ field.id_for_label }}">
+                    {% translate field.label %}
+                    {% if field.field.required %}
+                      <span class="required-mark" aria-hidden="true">*</span>
+                    {% endif %}
+                  </label>
                 </div>
 
               {% elif field.field.widget.input_type == "radio" %}
@@ -221,61 +274,7 @@
     ></script>
   {% endif %}
 
-  {% if user.is_authenticated %}
-    <div class="auth-navigation">
-      <form method="post" action="{% url 'auth:logout' %}">
-        {% csrf_token %}
-        <button class="secondary-button" type="submit">
-          {% if ui_language == "en" %}
-            Log out
-          {% else %}
-            Выйти
-          {% endif %}
-        </button>
-      </form>
-    </div>
-  {% endif %}
-
-  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
-    {% if request.resolver_match.url_name == "register_staff" or request.resolver_match.url_name == "register_student" %}
-      <a
-        class="secondary-button"
-        href="{% url 'auth:choose_role' mode='register' %}?lang={{ ui_language|urlencode }}"
-      >
-        {% translate "Назад" %}
-      </a>
-
-    {% elif request.resolver_match.url_name == "login" %}
-      <a
-        href="{% url 'auth:reset_request' %}?lang={{ ui_language|urlencode }}"
-      >
-        {% translate "Я не помню пароль" %}
-      </a>
-
-      <a
-        class="secondary-button"
-        href="{% url 'auth:choose_role' mode='login' %}?lang={{ ui_language|urlencode }}"
-      >
-        {% translate "Назад" %}
-      </a>
-
-      {% elif request.resolver_match.url_name == "reset_verify" or request.resolver_match.url_name == "reset_confirm" %}
-      <a
-        class="secondary-button"
-        href="{% url 'auth:reset_request' %}?lang={{ ui_language|urlencode }}"
-      >
-        {% translate "Запросить новый код" %}
-      </a>
-
-    {% else %}
-      <a
-        class="secondary-button"
-        href="{% url 'welcome' %}?lang={{ ui_language|urlencode }}"
-      >
-        {% translate "На главную" %}
-      </a>
-    {% endif %}
-  </nav>
+      {% include "auth/_form_navigation.html" %}
 </section>
 
 <script

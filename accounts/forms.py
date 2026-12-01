@@ -1,3 +1,4 @@
+from django.utils.translation import gettext_lazy as ui_lazy
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
@@ -9,25 +10,25 @@ from .models import Invitation, OneTimeCode, User
 class StaffRegistrationForm(forms.Form):
     full_name = forms.CharField(
         max_length=150,
-        label="Имя и фамилия",
+        label=ui_lazy('Имя и фамилия'),
     )
     email = forms.EmailField(
-        label="Электронная почта",
+        label=ui_lazy('Электронная почта'),
     )
     password = forms.CharField(
         widget=forms.PasswordInput,
-        label="Пароль",
+        label=ui_lazy('Пароль'),
     )
     role = forms.ChoiceField(
         choices=[
-            (User.Role.CURATOR, "Куратор"),
+            (User.Role.CURATOR, ui_lazy('Куратор')),
             (User.Role.BUDDY, "Buddy"),
         ],
         widget=forms.RadioSelect,
-        label="Роль",
+        label=ui_lazy('Роль'),
     )
     consent_personal_data = forms.BooleanField(
-        label="Согласие на обработку персональных данных",
+        label=ui_lazy('Согласие на обработку персональных данных'),
     )
 
     def __init__(self, *args, selected_role=None, **kwargs):
@@ -45,7 +46,7 @@ class StaffRegistrationForm(forms.Form):
         if existing:
             if existing.email_verified:
                 raise forms.ValidationError(
-                    "Пользователь с таким email уже зарегистрирован"
+                    ui_lazy('Пользователь с таким email уже зарегистрирован')
                 )
             # Почта не подтверждена — старый аккаунт заменим
             self._replaces_user = existing
@@ -60,11 +61,11 @@ class StaffRegistrationForm(forms.Form):
         role = self.cleaned_data["role"]
 
         if role not in (User.Role.CURATOR, User.Role.BUDDY):
-            raise forms.ValidationError("Недопустимая роль")
+            raise forms.ValidationError(ui_lazy('Недопустимая роль'))
 
         if self.selected_role and role != self.selected_role:
             raise forms.ValidationError(
-                "Роль не соответствует выбранной форме регистрации"
+                ui_lazy('Роль не соответствует выбранной форме регистрации')
             )
 
         return role
@@ -86,11 +87,11 @@ class StaffRegistrationForm(forms.Form):
 
 class StudentRegistrationForm(forms.Form):
     """регистрация студента по коду куратора."""
-    invitation_code = forms.CharField(max_length=12, label="Код куратора")
-    email = forms.EmailField(label="Электронная почта")
-    password = forms.CharField(widget=forms.PasswordInput, label="Пароль")
+    invitation_code = forms.CharField(max_length=12, label=ui_lazy('Код куратора'))
+    email = forms.EmailField(label=ui_lazy('Электронная почта'))
+    password = forms.CharField(widget=forms.PasswordInput, label=ui_lazy('Пароль'))
     consent_personal_data = forms.BooleanField(
-        label="Согласие на обработку персональных данных")
+        label=ui_lazy('Согласие на обработку персональных данных'))
 
     def clean_invitation_code(self):
         code = self.cleaned_data["invitation_code"].strip().upper()
@@ -98,10 +99,10 @@ class StudentRegistrationForm(forms.Form):
             invitation = Invitation.objects.get(code=code)
         except Invitation.DoesNotExist:
             raise forms.ValidationError(
-                "Код недействителен или больше не действует. Уточните код у куратора")
+                ui_lazy('Код недействителен или больше не действует. Уточните код у куратора'))
         if not invitation.is_valid():
             raise forms.ValidationError(
-                "Код недействителен или больше не действует. Уточните код у куратора")
+                ui_lazy('Код недействителен или больше не действует. Уточните код у куратора'))
         self.invitation = invitation
         return code
 
@@ -111,7 +112,7 @@ class StudentRegistrationForm(forms.Form):
         if existing:
             if existing.email_verified:
                 raise forms.ValidationError(
-                    "Пользователь с таким email уже зарегистрирован"
+                    ui_lazy('Пользователь с таким email уже зарегистрирован')
                 )
             # Почта не подтверждена — старый аккаунт заменим
             self._replaces_user = existing
@@ -125,34 +126,34 @@ class StudentRegistrationForm(forms.Form):
 
 class EmailCodeForm(forms.Form):
     """ввод 6-значного кода."""
-    code = forms.CharField(max_length=6, min_length=6, label="Код из письма")
+    code = forms.CharField(max_length=6, min_length=6, label=ui_lazy('Код из письма'))
 
     def clean_code(self):
         code = self.cleaned_data["code"].strip()
         if not code.isdigit():
-            raise forms.ValidationError("Код — 6 цифр из письма")
+            raise forms.ValidationError(ui_lazy('Код — 6 цифр из письма'))
         return code
 
 
 class LoginForm(forms.Form):
     """вход."""
-    email = forms.EmailField(label="Электронная почта")
-    password = forms.CharField(widget=forms.PasswordInput, label="Пароль")
+    email = forms.EmailField(label=ui_lazy('Электронная почта'))
+    password = forms.CharField(widget=forms.PasswordInput, label=ui_lazy('Пароль'))
 
 
 class ResetRequestForm(forms.Form):
     """запрос восстановления."""
-    email = forms.EmailField(label="Электронная почта")
+    email = forms.EmailField(label=ui_lazy('Электронная почта'))
 
 
 class ResetConfirmForm(forms.Form):
     new_password = forms.CharField(
         widget=forms.PasswordInput,
-        label="Новый пароль",
+        label=ui_lazy('Новый пароль'),
     )
     new_password_confirm = forms.CharField(
         widget=forms.PasswordInput,
-        label="Повторите новый пароль",
+        label=ui_lazy('Повторите новый пароль'),
     )
 
     def clean(self):
@@ -164,7 +165,7 @@ class ResetConfirmForm(forms.Form):
         if password and confirmation and password != confirmation:
             self.add_error(
                 "new_password_confirm",
-                "Пароли не совпадают",
+                ui_lazy('Пароли не совпадают'),
             )
 
         if password:
@@ -178,5 +179,87 @@ class ResetConfirmForm(forms.Form):
 
 class StudentProfileForm(forms.Form):
     """обязательная анкета студента (пока только имя)."""
-    full_name = forms.CharField(max_length=150, label="Имя и фамилия")
+    full_name = forms.CharField(max_length=150, label=ui_lazy('Имя и фамилия'))
 
+
+class BuddyProfileForm(forms.Form):
+    """Профиль buddy: контакты, язык, график и границы роли."""
+
+    full_name = forms.CharField(
+        label=ui_lazy('Имя и фамилия'),
+        max_length=150,
+    )
+
+    contact_type = forms.CharField(
+        label=ui_lazy('Способ связи'),
+        max_length=50,
+        required=False,
+        help_text=ui_lazy('Например: Telegram, телефон, почта.'),
+    )
+
+    contact_value = forms.CharField(
+        label=ui_lazy('Контакт'),
+        max_length=150,
+        required=False,
+        help_text=ui_lazy('Адрес или номер, который увидит студент.'),
+    )
+
+    language = forms.CharField(
+        label=ui_lazy('Язык общения'),
+        max_length=50,
+        required=False,
+    )
+
+    responsible_time = forms.CharField(
+        label=ui_lazy('Время ответа / график'),
+        max_length=150,
+        required=False,
+        help_text=ui_lazy('Укажите часы доступности и часовой пояс.'),
+    )
+
+    role_boundaries = forms.CharField(
+        label=ui_lazy('Границы роли'),
+        widget=forms.Textarea(attrs={"rows": 3}),
+        required=False,
+        help_text=ui_lazy('С чем buddy помогает, а что решает куратор.'),
+    )
+
+    def __init__(self, *args, **kwargs):
+        from django.utils.translation import get_language
+
+        super().__init__(*args, **kwargs)
+
+        if not (get_language() or "ru").startswith("en"):
+            return
+
+        labels = {
+            "full_name": "Full name",
+            "contact_type": "Contact method",
+            "contact_value": "Contact details",
+            "language": "Communication language",
+            "responsible_time": "Availability / response hours",
+            "role_boundaries": "Scope of assistance",
+        }
+
+        help_texts = {
+            "contact_type": "For example: Telegram, phone or email.",
+            "contact_value": "The address or number students will see.",
+            "responsible_time": (
+                "Include your time zone, for example: "
+                "Mon–Fri, 10:00–18:00, Europe/Moscow."
+            ),
+            "role_boundaries": (
+                "Explain what you can help with "
+                "and what should be handled by the curator."
+            ),
+        }
+
+        for name, label in labels.items():
+            self.fields[name].label = label
+
+        for name, help_text in help_texts.items():
+            self.fields[name].help_text = help_text
+
+        self.fields["full_name"].error_messages["required"] = (
+            "Enter your full name."
+        )

@@ -1,0 +1,132 @@
+{% extends "auth/base.html" %}
+
+{% block title %}
+  {% if ui_language == "en" %}
+    Change exchange stage
+  {% else %}
+    Смена этапа обмена
+  {% endif %}
+  — GoGlobal
+{% endblock %}
+
+{% block content %}
+<section class="auth-card" aria-labelledby="stage-heading">
+  <h1 id="stage-heading" class="auth-heading">
+    {% if ui_language == "en" %}
+      Move to the next stage?
+    {% else %}
+      Перевести на следующий этап?
+    {% endif %}
+  </h1>
+
+  <dl class="catalog-details">
+    <div>
+      <dt>
+        {% if ui_language == "en" %}Student{% else %}Студент{% endif %}
+      </dt>
+      <dd>
+        {{ participation.student.full_name|default:participation.student.email }}
+      </dd>
+    </div>
+
+    <div>
+      <dt>
+        {% if ui_language == "en" %}Route{% else %}Маршрут{% endif %}
+      </dt>
+      <dd>{{ participation.route.name }}</dd>
+    </div>
+
+    <div>
+      <dt>
+        {% if ui_language == "en" %}
+          Current stage
+        {% else %}
+          Текущий этап
+        {% endif %}
+      </dt>
+      <dd>
+        {% if ui_language == "en" %}
+          {% if participation.current_stage == 1 %}
+            Preparation
+          {% elif participation.current_stage == 2 %}
+            Stay
+          {% elif participation.current_stage == 3 %}
+            Return
+          {% else %}
+            —
+          {% endif %}
+        {% else %}
+          {{ participation.get_current_stage_display }}
+        {% endif %}
+      </dd>
+    </div>
+
+    <div>
+      <dt>
+        {% if ui_language == "en" %}
+          Next stage
+        {% else %}
+          Следующий этап
+        {% endif %}
+      </dt>
+      <dd>
+        <strong>
+          {% if ui_language == "en" %}
+            {% if participation.current_stage == 1 %}
+              Stay
+            {% elif participation.current_stage == 2 %}
+              Return
+            {% else %}
+              —
+            {% endif %}
+          {% else %}
+            {{ next_stage_label }}
+          {% endif %}
+        </strong>
+      </dd>
+    </div>
+  </dl>
+
+  <p class="auth-message">
+    {% if ui_language == "en" %}
+      Moving to the next stage changes the actions available
+      to participants. Confirm that the student is ready to proceed.
+    {% else %}
+      После перехода изменятся действия, доступные участникам
+      на текущем этапе обмена.
+      Подтвердите, что студент готов к переходу.
+    {% endif %}
+  </p>
+
+  <form
+    method="post"
+    action="{% url 'exchange:participation_advance' participation.pk %}?lang={{ ui_language|urlencode }}"
+  >
+    {% csrf_token %}
+
+    <button class="primary-button" type="submit">
+      {% if ui_language == "en" %}
+        Confirm stage change
+      {% else %}
+        Подтвердить переход
+      {% endif %}
+    </button>
+  </form>
+
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
+  >
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:student_list' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% if ui_language == "en" %}
+        Cancel
+      {% else %}
+        Отмена
+      {% endif %}
+    </a>
+  </nav>
+</section>
+{% endblock %}

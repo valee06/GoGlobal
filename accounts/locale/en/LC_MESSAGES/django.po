@@ -188,3 +188,1198 @@ msgstr "Your password has been updated. Log in with your new password."
 
 msgid "Запросить новый код"
 msgstr "Request a new code"
+
+msgid "Название вуза"
+msgstr "University name"
+
+msgid "Город"
+msgstr "City"
+
+msgid "Страна"
+msgstr "Country"
+
+msgid "Часовой пояс"
+msgstr "Time zone"
+
+msgid "Укажите часовой пояс в формате Europe/Moscow или Asia/Shanghai."
+msgstr "Enter a time zone such as Europe/Moscow or Asia/Shanghai."
+
+msgid "Например, Учебный университет А"
+msgstr "For example, Example University A"
+
+msgid "Например, Москва"
+msgstr "For example, Moscow"
+
+msgid "Например, Россия"
+msgstr "For example, Russia"
+
+msgid "Введите название вуза."
+msgstr "Enter the university name."
+
+msgid "Вуз с таким названием уже существует."
+msgstr "A university with this name already exists."
+
+msgid "Укажите часовой пояс."
+msgstr "Enter a time zone."
+
+msgid "Неизвестный часовой пояс. Например: Europe/Moscow или Asia/Shanghai."
+msgstr "Unknown time zone. For example: Europe/Moscow or Asia/Shanghai."
+
+msgid "Новый вуз"
+msgstr "New university"
+
+msgid "Редактировать вуз"
+msgstr "Edit university"
+
+msgid "Вуз «%(name)s» добавлен."
+msgstr "University “%(name)s” has been added."
+
+msgid "Изменения вуза «%(name)s» сохранены."
+msgstr "Changes to university “%(name)s” have been saved."
+
+msgid "Вуз «%(name)s» архивирован."
+msgstr "University “%(name)s” has been archived."
+
+msgid "Название маршрута"
+msgstr "Route name"
+
+msgid "Отправляющий вуз"
+msgstr "Sending university"
+
+msgid "Принимающий вуз"
+msgstr "Receiving university"
+
+msgid "Вуз, из которого отправляется студент."
+msgstr "The university the student is leaving for the exchange."
+
+msgid "Вуз, в котором студент будет учиться по обмену."
+msgstr "The university where the student will study during the exchange."
+
+msgid "Например, Москва — Касабланка"
+msgstr "For example, Moscow — Casablanca"
+
+msgid "Введите название маршрута."
+msgstr "Enter the route name."
+
+msgid "Выберите отправляющий вуз."
+msgstr "Select the sending university."
+
+msgid "Выберите принимающий вуз."
+msgstr "Select the receiving university."
+
+msgid "Этот вуз недоступен. Выберите другой."
+msgstr "This university is unavailable. Select another one."
+
+msgid "Выберите вуз"
+msgstr "Select a university"
+
+msgid "Отправляющий и принимающий вузы должны различаться."
+msgstr "The sending and receiving universities must be different."
+
+msgid "Новый маршрут"
+msgstr "New exchange route"
+
+msgid "Редактировать маршрут"
+msgstr "Edit exchange route"
+
+msgid "Маршрут «%(name)s» добавлен."
+msgstr "Exchange route “%(name)s” has been added."
+
+msgid "Изменения маршрута «%(name)s» сохранены."
+msgstr "Changes to exchange route “%(name)s” have been saved."
+
+msgid "Маршрут «%(name)s» архивирован."
+msgstr "Exchange route “%(name)s” has been archived."
+
+msgid "Название пункта"
+msgstr "Checklist item title"
+
+msgid "Этап обмена"
+msgstr "Exchange stage"
+
+msgid "Порядковый номер"
+msgstr "Display order"
+
+msgid "Например, проверить срок действия паспорта."
+msgstr "For example, check the passport expiry date."
+
+msgid "Выберите этап, к которому относится пункт."
+msgstr "Select the stage this item belongs to."
+
+msgid "Число от 0. Меньший номер отображается раньше. Внутри одного этапа номера не должны повторяться."
+msgstr "Enter a number starting from 0. Lower numbers appear first. Numbers must be unique within each stage."
+
+msgid "Что необходимо сделать студенту?"
+msgstr "What does the student need to do?"
+
+msgid "Введите название пункта."
+msgstr "Enter the checklist item title."
+
+msgid "Выберите этап обмена."
+msgstr "Select an exchange stage."
+
+msgid "Выберите этап из списка."
+msgstr "Select a stage from the list."
+
+msgid "Укажите порядковый номер."
+msgstr "Enter the display order."
+
+msgid "Введите целое число."
+msgstr "Enter a whole number."
+
+msgid "Номер не может быть отрицательным."
+msgstr "The number cannot be negative."
+
+msgid "Этот номер уже занят на выбранном этапе. Укажите другой."
+msgstr "This number is already used at the selected stage. Enter another number."
+
+msgid "Подготовка"
+msgstr "Preparation"
+
+msgid "Пребывание"
+msgstr "Stay"
+
+msgid "Возвращение"
+msgstr "Return"
+
+msgid "Новый пункт — %(route)s"
+msgstr "New checklist item — %(route)s"
+
+msgid "Добавить пункт"
+msgstr "Add checklist item"
+
+msgid "Редактировать пункт чек-листа"
+msgstr "Edit checklist item"
+
+msgid "Пункт чек-листа добавлен."
+msgstr "The checklist item has been added."
+
+msgid "Изменения пункта чек-листа сохранены."
+msgstr "Changes to the checklist item have been saved."
+
+msgid "Пункт чек-листа архивирован."
+msgstr "The checklist item has been archived."
+
+msgid "Мои студенты"
+msgstr "My students"
+
+msgid "Здесь отображаются студенты, закреплённые за вами. Создайте участие, чтобы выбрать маршрут и этап обмена."
+msgstr "Students assigned to you appear here. Create a participation to select their exchange route and stage."
+
+msgid "Маршрут обмена"
+msgstr "Exchange route"
+
+msgid "Назначенный buddy"
+msgstr "Assigned buddy"
+
+msgid "Дата назначения"
+msgstr "Assignment date"
+
+msgid "Завершить назначение buddy"
+msgstr "End buddy assignment"
+
+msgid "Buddy пока не назначен. Выберите помощника кнопкой «Назначить или заменить buddy»."
+msgstr "No buddy is assigned yet. Select one using “Assign or replace buddy”."
+
+msgid "Прогресс по этапам"
+msgstr "Progress by stage"
+
+msgid "Подтверждено %(confirmed)s из %(total)s"
+msgstr "%(confirmed)s of %(total)s confirmed"
+
+msgid "Подтверждённые задачи: %(stage_label)s"
+msgstr "Confirmed tasks: %(stage_label)s"
+
+msgid "%(stage_label)s: задачи не назначены"
+msgstr "%(stage_label)s: no tasks assigned"
+
+msgid "На проверке: %(awaiting)s. Просрочено: %(overdue)s."
+msgstr "Awaiting review: %(awaiting)s. Overdue: %(overdue)s."
+
+msgid "Действия с участием студента"
+msgstr "Student participation actions"
+
+msgid "Редактировать участие"
+msgstr "Edit participation"
+
+msgid "Задачи и прогресс"
+msgstr "Tasks and progress"
+
+msgid "Назначить или заменить buddy"
+msgstr "Assign or replace buddy"
+
+msgid "На следующий этап"
+msgstr "Move to next stage"
+
+msgid "Активное участие в обмене ещё не создано."
+msgstr "No active exchange participation has been created yet."
+
+msgid "Создать участие"
+msgstr "Create participation"
+
+msgid "Студентов пока нет"
+msgstr "No students yet"
+
+msgid "Создайте код приглашения и передайте его студенту для регистрации."
+msgstr "Create an invitation code and give it to the student to register."
+
+msgid "Очередь проверки задач"
+msgstr "Tasks to review"
+
+msgid "Приглашения студентов"
+msgstr "Student invitations"
+
+msgid "← В кабинет"
+msgstr "← My account"
+
+msgid "Выберите маршрут между отправляющим и принимающим вузами."
+msgstr "Select a route between the sending and receiving universities."
+
+msgid "Подготовка — до поездки; пребывание — во время обмена; возвращение — после поездки."
+msgstr "Preparation — before departure; Stay — during the exchange; Return — after the trip."
+
+msgid "Выберите маршрут обмена."
+msgstr "Select an exchange route."
+
+msgid "Этот маршрут недоступен. Выберите другой."
+msgstr "This route is unavailable. Select another one."
+
+msgid "Выберите маршрут"
+msgstr "Select a route"
+
+msgid "Для перехода используйте кнопку «На следующий этап» в карточке студента."
+msgstr "To change the stage, use “Move to next stage” in the student's card."
+
+msgid "Выберите buddy"
+msgstr "Select a buddy"
+
+msgid "Выберите buddy."
+msgstr "Select a buddy."
+
+msgid "Этот buddy недоступен. Выберите другого."
+msgstr "This buddy is unavailable. Select another one."
+
+msgid "Новое участие — %(email)s"
+msgstr "New participation — %(email)s"
+
+msgid "Создать"
+msgstr "Create"
+
+msgid "Участие — %(email)s"
+msgstr "Participation — %(email)s"
+
+msgid "Назначить buddy — %(email)s"
+msgstr "Assign buddy — %(email)s"
+
+msgid "Назначить"
+msgstr "Assign"
+
+msgid "Укажите маршрут и текущий этап обмена студента. Назначение buddy выполняется отдельно."
+msgstr "Select the student's exchange route and current stage. Buddy assignment is managed separately."
+
+msgid "Здесь можно изменить маршрут участия. Для смены этапа используйте кнопку «На следующий этап» в карточке студента."
+msgstr "You can change the participation route here. To change the stage, use “Move to next stage” in the student's card."
+
+msgid "Пункты чек-листа"
+msgstr "Checklist items"
+
+msgid "Выберите хотя бы один пункт чек-листа."
+msgstr "Select at least one checklist item."
+
+msgid "Один из выбранных пунктов недоступен. Обновите страницу."
+msgstr "One of the selected items is unavailable. Reload the page."
+
+msgid "Срок — необязательно"
+msgstr "Deadline — optional"
+
+msgid "Без срока напоминания по задаче не планируются."
+msgstr "No task reminders are scheduled without a deadline."
+
+msgid "Введите корректные дату и время."
+msgstr "Enter a valid date and time."
+
+msgid "Время в поясе %(zone)s."
+msgstr "Time zone: %(zone)s."
+
+msgid "Новый срок"
+msgstr "New deadline"
+
+msgid "Оставьте пустым, чтобы убрать срок (напоминания отменятся)."
+msgstr "Leave this empty to remove the deadline and cancel reminders."
+
+msgid "Комментарий (необязательно)"
+msgstr "Comment — optional"
+
+msgid "Вернуть на доработку"
+msgstr "Return for revision"
+
+msgid "Решение"
+msgstr "Decision"
+
+msgid "Выберите решение."
+msgstr "Select a decision."
+
+msgid "Выберите решение из списка."
+msgstr "Select a decision from the list."
+
+msgid "Комментарий"
+msgstr "Comment"
+
+msgid "При возврате на доработку укажите причину."
+msgstr "A reason is required when returning a task for revision."
+
+msgid "Укажите причину возврата на доработку."
+msgstr "Explain what the student needs to revise."
+
+msgid "Срок задачи — %(title)s"
+msgstr "Task deadline — %(title)s"
+
+msgid "Уже назначенные задачи не изменены: %(count)s."
+msgstr "Previously assigned tasks left unchanged: %(count)s."
+
+msgid ". Свяжите категории вопросов с первыми действиями и контактами ответственных. Меньшее число приоритета отображается раньше."
+msgstr ". Link question categories to first steps and responsible contacts. Lower priority numbers appear first."
+
+
+msgid "email, telegram, phone или ссылка (url)"
+msgstr "email, telegram, phone or a link (url)"
+
+
+msgid "Активен"
+msgstr "Active"
+
+
+msgid "Активна"
+msgstr "Active"
+
+
+msgid "Актуальность подтверждена"
+msgstr "Verified"
+
+
+msgid "Актуальность подтверждена."
+msgstr "Verification has been recorded."
+
+
+msgid "В архив"
+msgstr "Archive"
+
+
+msgid "В архиве"
+msgstr "Archived"
+
+
+msgid "В кабинет"
+msgstr "My account"
+
+
+msgid "Введите название инструкции."
+msgstr "Enter the instruction title."
+
+
+msgid "Выбрать маршрут"
+msgstr "Select route"
+
+
+msgid "График"
+msgstr "Working hours"
+
+
+msgid "График работы"
+msgstr "Working hours"
+
+
+msgid "Дата не указана"
+msgstr "Date not specified"
+
+
+msgid "Дата проверки актуальности"
+msgstr "Verification date"
+
+
+msgid "Для публикации заполните текст, источник и дату проверки актуальности."
+msgstr "To publish, provide the instruction text, source and verification date."
+
+
+msgid "Для черновика поле можно оставить пустым. Для публикации текст обязателен."
+msgstr "You can leave this empty for a draft. Text is required for publication."
+
+
+msgid "Добавить категорию"
+msgstr "Add category"
+
+
+msgid "Добавить контакт"
+msgstr "Add contact"
+
+
+msgid "Добавить правило"
+msgstr "Add rule"
+
+
+msgid "Добавьте категорию, первые действия и контакт для этого маршрута."
+msgstr "Add a category, first steps and contact for this route."
+
+
+msgid "Добавьте контакт, укажите зону ответственности и график. После проверки сведений отметьте их актуальность. Привязка к категории и маршруту настраивается отдельно."
+msgstr "Add a contact, their responsibilities and working hours. Record verification after checking the details. Category and route links are configured separately."
+
+
+msgid "Добавьте первую категорию вопросов для настройки поиска помощи."
+msgstr "Add the first question category to configure help."
+
+
+msgid "Добавьте первый контакт для настройки поиска помощи."
+msgstr "Add the first contact to configure help."
+
+
+msgid "Значение связи"
+msgstr "Contact details"
+
+
+msgid "Зона ответственности"
+msgstr "Responsibilities"
+
+
+msgid "Имя или служба"
+msgstr "Name or service"
+
+
+msgid "Инструкции"
+msgstr "Instructions"
+
+
+msgid "Инструкции маршрутов"
+msgstr "Route instructions"
+
+
+msgid "Инструкции маршрутов — GoGlobal"
+msgstr "Route instructions — GoGlobal"
+
+
+msgid "Инструкций пока нет"
+msgstr "No instructions yet"
+
+
+msgid "Инструкция в архиве."
+msgstr "The instruction has been archived."
+
+
+msgid "Инструкция исключена из опубликованных материалов."
+msgstr "This instruction is no longer included in published materials."
+
+
+msgid "Инструкция обновлена."
+msgstr "The instruction has been updated."
+
+
+msgid "Инструкция опубликована."
+msgstr "The instruction has been published."
+
+
+msgid "Инструкция сохранена черновиком."
+msgstr "The instruction has been saved as a draft."
+
+
+msgid "Инструкция — %(value1)s"
+msgstr "Instruction — %(value1)s"
+
+
+msgid "Источник"
+msgstr "Source"
+
+
+msgid "Источник — ссылка или название документа"
+msgstr "Source — link or document title"
+
+
+msgid "К маршруту"
+msgstr "Back to route"
+
+
+msgid "Категории помогают студентам и buddy найти ответственного по своему вопросу. Контакты и первые действия настраиваются отдельно для маршрута."
+msgstr "Categories help students and buddies find the right contact for their question. Contacts and first steps are configured separately for each route."
+
+
+msgid "Категории помощи"
+msgstr "Help categories"
+
+
+msgid "Категории помощи — GoGlobal"
+msgstr "Help categories — GoGlobal"
+
+
+msgid "Категорий пока нет"
+msgstr "No categories yet"
+
+
+msgid "Категория"
+msgstr "Category"
+
+
+msgid "Категория обновлена."
+msgstr "The category has been updated."
+
+
+msgid "Категория сохранена."
+msgstr "The category has been saved."
+
+
+msgid "Категория — %(value1)s"
+msgstr "Category — %(value1)s"
+
+
+msgid "Когда содержание сверили с источником. Для публикации дата обязательна."
+msgstr "When the content was checked against its source. A date is required for publication."
+
+
+msgid "Контакт"
+msgstr "Contact"
+
+
+msgid "Контакт (необязательно)"
+msgstr "Contact — optional"
+
+
+msgid "Контакт обновлён."
+msgstr "The contact has been updated."
+
+
+msgid "Контакт сохранён."
+msgstr "The contact has been saved."
+
+
+msgid "Контакт — %(value1)s"
+msgstr "Contact — %(value1)s"
+
+
+msgid "Контактов пока нет"
+msgstr "No contacts yet"
+
+
+msgid "Контакты ответственных"
+msgstr "Help contacts"
+
+
+msgid "Контакты ответственных — GoGlobal"
+msgstr "Help contacts — GoGlobal"
+
+
+msgid "Маршрут"
+msgstr "Route"
+
+
+msgid "Маршрут:"
+msgstr "Route:"
+
+
+msgid "Название инструкции"
+msgstr "Instruction title"
+
+
+msgid "Название категории"
+msgstr "Category name"
+
+
+msgid "Например, подготовка к встрече с buddy"
+msgstr "For example, preparing to meet your buddy"
+
+
+msgid "Не указан"
+msgstr "Not specified"
+
+
+msgid "Не указана"
+msgstr "Not specified"
+
+
+msgid "Не указаны"
+msgstr "Not specified"
+
+
+msgid "Непроверенных контактов нет."
+msgstr "No contacts require verification."
+
+
+msgid "Новая инструкция — %(value1)s"
+msgstr "New instruction — %(value1)s"
+
+
+msgid "Новая категория проблем"
+msgstr "New help category"
+
+
+msgid "Новое правило помощи — %(value1)s"
+msgstr "New help rule — %(value1)s"
+
+
+msgid "Новый контакт ответственного"
+msgstr "New help contact"
+
+
+msgid "Обновить"
+msgstr "Update"
+
+
+msgid "Описание"
+msgstr "Description"
+
+
+msgid "Описание пока не добавлено."
+msgstr "No description has been added yet."
+
+
+msgid "Опишите последовательность действий и необходимые пояснения."
+msgstr "Describe the steps and provide any necessary explanations."
+
+
+msgid "Опубликована"
+msgstr "Published"
+
+
+msgid "Опубликовать"
+msgstr "Publish"
+
+
+msgid "Отдельный контакт не выбран"
+msgstr "No separate contact selected"
+
+
+msgid "Отключена"
+msgstr "Inactive"
+
+
+msgid "Отключён"
+msgstr "Inactive"
+
+
+msgid "Откройте маршрут и нажмите «Добавить инструкцию»."
+msgstr "Open a route and select “Add instruction”."
+
+
+msgid "Отметить проверку"
+msgstr "Record verification"
+
+
+msgid "Первые действия"
+msgstr "First steps"
+
+
+msgid "Перепроверка актуальности"
+msgstr "Content verification"
+
+
+msgid "Перепроверка актуальности — GoGlobal"
+msgstr "Content verification — GoGlobal"
+
+
+msgid "Подготовьте материал в черновике и опубликуйте после проверки. Для создания новой инструкции откройте нужный маршрут."
+msgstr "Prepare a draft and publish it after checking the content. To create a new instruction, open the relevant route."
+
+
+msgid "Подтвердить актуальность"
+msgstr "Confirm content verification"
+
+
+msgid "Подтвердить проверку актуальности"
+msgstr "Confirm contact verification"
+
+
+msgid "Показать текст инструкции"
+msgstr "Show instruction text"
+
+
+msgid "Порядок отображения"
+msgstr "Display order"
+
+
+msgid "Последняя проверка"
+msgstr "Last verified"
+
+
+msgid "Правил пока нет"
+msgstr "No help rules yet"
+
+
+msgid "Правила помощи"
+msgstr "Help rules"
+
+
+msgid "Правила помощи —"
+msgstr "Help rules —"
+
+
+msgid "Правило активно"
+msgstr "Rule active"
+
+
+msgid "Правило в архиве."
+msgstr "The rule has been archived."
+
+
+msgid "Правило сохранено."
+msgstr "The rule has been saved."
+
+
+msgid "Приоритет"
+msgstr "Priority"
+
+
+msgid "Проверен:"
+msgstr "Last verified:"
+
+
+msgid "Проверена"
+msgstr "Last verified"
+
+
+msgid "Проверена:"
+msgstr "Last verified:"
+
+
+msgid "Проверка контакта отмечена."
+msgstr "Contact verification has been recorded."
+
+
+msgid "Проверка не отмечена"
+msgstr "No verification recorded"
+
+
+msgid "Просроченных инструкций нет."
+msgstr "No instructions require verification."
+
+
+msgid "Редактировать"
+msgstr "Edit"
+
+
+msgid "Свободный текст с часами и часовым поясом"
+msgstr "Free text including working hours and time zone"
+
+
+msgid "Сохранить черновик"
+msgstr "Save draft"
+
+
+msgid "Способ связи"
+msgstr "Contact method"
+
+
+msgid "Статус"
+msgstr "Status"
+
+
+msgid "Текст инструкции"
+msgstr "Instruction text"
+
+
+msgid "Текст инструкции пока не заполнен."
+msgstr "No instruction text has been added yet."
+
+
+msgid "Тип связи"
+msgstr "Contact type"
+
+
+msgid "Требует проверки"
+msgstr "Verification required"
+
+
+msgid "Требуется перепроверка актуальности."
+msgstr "The content requires verification."
+
+
+msgid "Требуют перепроверки"
+msgstr "Verification required"
+
+
+msgid "Укажите, на основании чего составлена инструкция. Для публикации источник обязателен."
+msgstr "Specify the source used to prepare the instruction. A source is required for publication."
+
+
+msgid "Черновик"
+msgstr "Draft"
+
+
+msgid "Черновик не отображается студентам и buddy."
+msgstr "Drafts are not visible to students or buddies."
+
+
+msgid "никогда"
+msgstr "never"
+
+
+msgid "Buddy должен быть одобренным активным пользователем с ролью buddy"
+msgstr "The buddy must be an approved, active user with the buddy role."
+
+
+msgid "Buddy пока не назначен — куратор назначит его до отъезда."
+msgstr "No buddy has been assigned yet. Your curator will assign one before departure."
+
+
+msgid "Адрес или номер, который увидит студент."
+msgstr "The address or number the student will see."
+
+
+msgid "Анкета студента"
+msgstr "Student profile"
+
+
+msgid "Архивную инструкцию нельзя опубликовать заново"
+msgstr "An archived instruction cannot be published again."
+
+
+msgid "Ваш аккаунт одобрен. Войдите, чтобы продолжить."
+msgstr "Your account has been approved. Log in to continue."
+
+
+msgid "Ваш куратор"
+msgstr "Your curator"
+
+
+msgid "Войти как"
+msgstr "Log in as"
+
+
+msgid "Время ответа"
+msgstr "Response time"
+
+
+msgid "Время ответа / график"
+msgstr "Response time / availability"
+
+
+msgid "Границы роли"
+msgstr "Role boundaries"
+
+
+msgid "Действует"
+msgstr "Active"
+
+
+msgid "Действует до"
+msgstr "Valid until"
+
+
+msgid "Для публикации нужны непустые текст, источник, дата проверки и маршрут"
+msgstr "Publication requires instruction text, a source, a verification date and a route."
+
+
+msgid "Задача не ожидает проверки"
+msgstr "This task is not awaiting review."
+
+
+msgid "Задача недоступна для подачи"
+msgstr "This task is unavailable for submission."
+
+
+msgid "Задача уже отправлена на проверку или подтверждена"
+msgstr "This task has already been submitted for review or confirmed."
+
+
+msgid "Заполните анкету, чтобы перейти в личный кабинет."
+msgstr "Complete your profile to access your account."
+
+
+msgid "Зарегистрироваться как"
+msgstr "Sign up as"
+
+
+msgid "Имя"
+msgstr "Name"
+
+
+msgid "Инструкции и справочник помощи ведёт только куратор"
+msgstr "Only a curator can manage instructions and help information."
+
+
+msgid "Код недействителен или больше не действует. Уточните код у куратора"
+msgstr "The code is invalid or has expired. Ask your curator for a valid code."
+
+
+msgid "Код приглашения"
+msgstr "Invitation code"
+
+
+msgid "Контакт требует имя, тип и значение связи"
+msgstr "A contact requires a name, contact type and contact details."
+
+
+msgid "Куратор"
+msgstr "Curator"
+
+
+msgid "Маршрут в архиве"
+msgstr "This route is archived."
+
+
+msgid "Мои задачи"
+msgstr "My tasks"
+
+
+msgid "Мой Buddy"
+msgstr "My buddy"
+
+
+msgid "Мой Buddy — GoGlobal"
+msgstr "My buddy — GoGlobal"
+
+
+msgid "Название инструкции обязательно"
+msgstr "An instruction title is required."
+
+
+msgid "Название категории обязательно"
+msgstr "A category name is required."
+
+
+msgid "Назначать задачи этого этапа может только ответственный за этап (куратор — preparation/return, действующий buddy — stay)"
+msgstr "Only the person responsible for this stage can assign tasks: the curator during Preparation and Return, or the assigned buddy during Stay."
+
+
+msgid "Назначенный buddy сейчас недоступен."
+msgstr "Your assigned buddy is currently unavailable."
+
+
+msgid "Назначить задачи — %(value1)s"
+msgstr "Assign tasks — %(value1)s"
+
+
+msgid "Например: Telegram, телефон, почта."
+msgstr "For example: Telegram, phone or email."
+
+
+msgid "Недостаточно прав"
+msgstr "Access denied"
+
+
+msgid "Неизвестный этап"
+msgstr "Unknown exchange stage."
+
+
+msgid "Нет права видеть задачи этого участия"
+msgstr "You do not have permission to view tasks for this participation."
+
+
+msgid "Нет права завершать это назначение"
+msgstr "You do not have permission to end this assignment."
+
+
+msgid "Нет права завершать это участие"
+msgstr "You do not have permission to complete this participation."
+
+
+msgid "Нет права менять это участие"
+msgstr "You do not have permission to change this participation."
+
+
+msgid "Обмен завершён — назначение невозможно"
+msgstr "The exchange has ended. A buddy cannot be assigned."
+
+
+msgid "Отметить выполнение может только студент, которому назначена задача"
+msgstr "Only the student assigned to this task can submit it for review."
+
+
+msgid "Отозван"
+msgstr "Revoked"
+
+
+msgid "Отозвать"
+msgstr "Revoke"
+
+
+msgid "Отозвать код"
+msgstr "Revoke code"
+
+
+msgid "Повторите через %(value1)s минут или восстановите пароль."
+msgstr "Try again in %(value1)s minutes or reset your password."
+
+
+msgid "Пока нет кодов приглашений. Нажмите «Создать код», чтобы получить первый."
+msgstr "No invitation codes yet. Select “Create code” to generate the first one."
+
+
+msgid "Последний этап обмена"
+msgstr "Final exchange stage"
+
+
+msgid "Почта куратора"
+msgstr "Curator's email"
+
+
+msgid "Приглашения студентов — GoGlobal"
+msgstr "Student invitations — GoGlobal"
+
+
+msgid "Приоритет не может быть отрицательным"
+msgstr "Priority cannot be negative."
+
+
+msgid "Проверить задачу может только ответственный за её этап (куратор — preparation/return, действующий buddy — stay)"
+msgstr "Only the person responsible for this stage can review the task: the curator during Preparation and Return, or the assigned buddy during Stay."
+
+
+msgid "Профиль buddy"
+msgstr "Buddy profile"
+
+
+msgid "Пункт не принадлежит маршруту участия"
+msgstr "This checklist item does not belong to the participation route."
+
+
+msgid "Роль"
+msgstr "Role"
+
+
+msgid "С чем buddy помогает, а что решает куратор."
+msgstr "Describe what the buddy can help with and what must be handled by the curator."
+
+
+msgid "Связь с buddy проходит во внешнем канале — контакт выше можно скопировать. Внутреннего чата в системе нет."
+msgstr "Contact your buddy through an external channel using the details above. There is no in-app chat."
+
+
+msgid "Сейчас нет пунктов, которые вы можете назначить."
+msgstr "There are currently no checklist items you can assign."
+
+
+msgid "Слишком много попыток"
+msgstr "Too many attempts"
+
+
+msgid "Сначала заполните анкету в личном кабинете"
+msgstr "Complete your profile in your account first."
+
+
+msgid "Создайте код и передайте его студенту. При регистрации студент введёт его в поле «Код куратора». Срок действия кода — 7 дней."
+msgstr "Create a code and give it to the student. The student enters it in the “Curator code” field during registration. The code is valid for 7 days."
+
+
+msgid "Создать код"
+msgstr "Create code"
+
+
+msgid "Срок задачи должен быть в будущем"
+msgstr "The task deadline must be in the future."
+
+
+msgid "Срок истёк"
+msgstr "Expired"
+
+
+msgid "Срок меняет только ответственный за этап задачи (куратор — preparation/return, действующий buddy — stay)"
+msgstr "Only the person responsible for this stage can change the deadline: the curator during Preparation and Return, or the assigned buddy during Stay."
+
+
+msgid "Студент"
+msgstr "Student"
+
+
+msgid "Студент ещё не подтвердил почту — участие можно будет создать после подтверждения."
+msgstr "The student has not verified their email yet. You can create a participation after verification."
+
+
+msgid "Студент уже находится на этапе возвращения. Следующего этапа нет."
+msgstr "The student is already at the Return stage. There is no next stage."
+
+
+msgid "Такое правило (маршрут, категория, контакт) уже существует"
+msgstr "A rule with this route, category and contact already exists."
+
+
+msgid "Только закреплённый куратор меняет маршрут участия"
+msgstr "Only the assigned curator can change the participation route."
+
+
+msgid "Только закреплённый куратор назначает buddy"
+msgstr "Only the assigned curator can assign a buddy."
+
+
+msgid "У вас нет активного участия в обмене."
+msgstr "You do not have an active exchange participation."
+
+
+msgid "У вас пока нет активного участия в обмене."
+msgstr "You do not have an active exchange participation yet."
+
+
+msgid "Укажите причину возврата на доработку"
+msgstr "Provide a reason for returning the task for revision."
+
+
+msgid "Укажите часы доступности и часовой пояс."
+msgstr "Specify your availability and time zone."
+
+
+msgid "Участие уже на последнем этапе"
+msgstr "The participation is already at the final stage."
+
+
+msgid "Чтобы запросить новый код, вернитесь к форме ввода почты."
+msgstr "To request a new code, go back to the email form."
+
+
+msgid "Это действие вам недоступно."
+msgstr "You do not have permission to perform this action."
+
+
+msgid "Этот студент закреплён за другим куратором."
+msgstr "This student is assigned to another curator."
+
+
+msgid "Язык общения"
+msgstr "Communication language"
+
+
+msgid "← К вводу почты"
+msgstr "← Back to email entry"
+
+
+msgid "← К выбору роли"
+msgstr "← Back to role selection"
+
+
+msgid "← К задачам студента"
+msgstr "← Back to student tasks"
+
+
+msgid "← К задаче"
+msgstr "← Back to task"
+
+
+msgid "← К категориям помощи"
+msgstr "← Back to help categories"
+
+
+msgid "← К контактам ответственных"
+msgstr "← Back to help contacts"
+
+
+msgid "← К правилам помощи"
+msgstr "← Back to help rules"
+
+
+msgid "← К списку вузов"
+msgstr "← Back to universities"
+
+
+msgid "← К списку инструкций"
+msgstr "← Back to instructions"
+
+
+msgid "← К списку маршрутов"
+msgstr "← Back to exchange routes"
+
+
+msgid "← К списку студентов"
+msgstr "← Back to students"
+
+
+msgid "← К чек-листу маршрута"
+msgstr "← Back to route checklist"
+
+
+msgid "← Ко входу"
+msgstr "← Back to log in"

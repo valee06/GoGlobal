@@ -1,0 +1,67 @@
+{% extends "auth/base.html" %}
+
+{% block title %}
+  {% if ui_language == "en" %}
+    Archive university
+  {% else %}
+    Архивирование вуза
+  {% endif %}
+  — GoGlobal
+{% endblock %}
+
+{% block content %}
+<section class="auth-card" aria-labelledby="archive-heading">
+  <h1 id="archive-heading" class="auth-heading">
+    {% if ui_language == "en" %}
+      Archive this university?
+    {% else %}
+      Архивировать вуз?
+    {% endif %}
+  </h1>
+
+  <p class="auth-message">
+    <strong>{{ university.name }}</strong>
+  </p>
+
+  <p class="auth-message">
+    {% if ui_language == "en" %}
+      The university will be hidden from the active list.
+      Its record will remain in the database.
+    {% else %}
+      Вуз будет скрыт из активного списка.
+      Его запись останется в базе данных.
+    {% endif %}
+  </p>
+
+  <form
+    method="post"
+    action="{% url 'exchange:university_archive' university.pk %}?lang={{ ui_language|urlencode }}"
+  >
+    {% csrf_token %}
+
+    <button class="primary-button" type="submit">
+      {% if ui_language == "en" %}
+        Confirm archiving
+      {% else %}
+        Подтвердить архивирование
+      {% endif %}
+    </button>
+  </form>
+
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
+  >
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:university_list' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% if ui_language == "en" %}
+        Cancel
+      {% else %}
+        Отмена
+      {% endif %}
+    </a>
+  </nav>
+</section>
+{% endblock %}

@@ -1,3 +1,4 @@
+from django.utils.translation import gettext as ui_gettext
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -8,12 +9,12 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.utils.translation import gettext as _
 
-from .emails import MailSendError
+from .emails import MailResult, MailSendError, send_approval_request
 from .audit import record_domain_event
-from .forms import (EmailCodeForm, LoginForm, ResetConfirmForm,
-                    ResetRequestForm, StaffRegistrationForm,
+from .forms import (BuddyProfileForm, EmailCodeForm, LoginForm,
+                    ResetConfirmForm, ResetRequestForm, StaffRegistrationForm,
                     StudentProfileForm, StudentRegistrationForm)
-from .models import OneTimeCode, User, Invitation, StudentProfile
+from .models import BuddyProfile, OneTimeCode, User, Invitation, StudentProfile
 from .services import (kill_user_sessions, login_locked,
                        register_login_failure, reset_login_failures)
 
@@ -57,9 +58,9 @@ def register_staff(request):
         )
 
     if selected_role == User.Role.CURATOR:
-        heading = "Регистрация куратора"
+        heading = ui_gettext('Регистрация куратора')
     else:
-        heading = "Регистрация buddy"
+        heading = ui_gettext('Регистрация buddy')
 
     if request.method == "POST":
         form = StaffRegistrationForm(
@@ -80,10 +81,9 @@ def register_staff(request):
                     request,
                     "auth/form.html",
                     {
-                        "heading": "Не удалось отправить письмо",
+                        "heading": ui_gettext('Не удалось отправить письмо'),
                         "message": (
-                            "Регистрация сохранена. "
-                            "Попробуйте запросить код позже."
+                            ui_gettext('Регистрация сохранена. Попробуйте запросить код позже.')
                         ),
                     },
                 )
@@ -101,7 +101,7 @@ def register_staff(request):
         {
             "form": form,
             "heading": heading,
-            "button": "Зарегистрироваться",
+            "button": ui_gettext('Зарегистрироваться'),
         },
     )
 
@@ -122,20 +122,23 @@ def register_student(request):
                 consent_version=settings.CONSENT_VERSION,
                 consented_at=timezone.now(),
             )
-            StudentProfile.objects.get_or_create(user=user)
+            StudentProfile.objects.get_or_create(
+                user=user,
+                defaults={"curator": form.invitation.curator},
+            )
             try:
                 _start_verification(request, user)
             except MailSendError:
                 return render(request, "auth/form.html", {
-                    "heading": "Не удалось отправить письмо",
-                    "message": "Регистрация сохранена. Попробуйте запросить код позже.",
+                    "heading": ui_gettext('Не удалось отправить письмо'),
+                    "message": ui_gettext('Регистрация сохранена. Попробуйте запросить код позже.'),
                 })
             return redirect("auth:verify_email")
     else:
         form = StudentRegistrationForm()
     return render(request, "auth/form.html",
-                  {"form": form, "heading": "Регистрация по коду куратора",
-                   "button": "Зарегистрироваться"})
+                  {"form": form, "heading": ui_gettext('Регистрация по коду куратора'),
+                   "button": ui_gettext('Зарегистрироваться')})
 
 
 def _check_code(user, purpose, code_str):
@@ -143,7 +146,7 @@ def _check_code(user, purpose, code_str):
 
 
 def verify_email(request):
-    """C03: подтверждение email кодом. Контекст — из сессии, не из формы."""
+    """подтверждение email кодом. Контекст — из сессии, не из формы."""
     user_id = request.session.get("pending_verify_user_id")
     if not user_id:
         return redirect("auth:login")
@@ -165,17 +168,36 @@ def verify_email(request):
                     user.role in (User.Role.CURATOR, User.Role.BUDDY)
                     and not user.is_approved
                 ):
+                    # команда узнаёт, что пора одобрить сотрудника.
+                    # Сбой письма не мешает пользователю — фиксируем в журнале.
+                    result = send_approval_request(user)
+                    record_domain_event(
+                        operation="auth.approval_requested",
+                        object_type="user",
+                        object_id=user.pk,
+                        actor_id=user.pk,
+                        result=(
+                            "success"
+                            if result is MailResult.ACCEPTED
+                            else "denied"
+                        ),
+                        reason_code=(
+                            "" if result is MailResult.ACCEPTED
+                            else f"mail_{result.value}"
+                        ),
+                        request_id=getattr(request, "event_id", None),
+                    )
                     request.session["pending_approval_user_id"] = user.pk
                     return redirect("auth:pending")
 
                 return redirect("auth:login")
-            form.add_error("code", "Код неверный или больше не действует")
+            form.add_error("code", ui_gettext('Код неверный или больше не действует'))
     else:
         form = EmailCodeForm()
 
     return render(request, "auth/form.html", {
         "form": form,
-        "button": "Подтвердить",
+        "button": ui_gettext('Подтвердить'),
         "heading": _("Подтверждение электронной почты"),
         "message": _(
             "Введите код для адреса %(email)s. "
@@ -261,9 +283,8 @@ def login_view(request):
                     request_id=getattr(request, "event_id", None),
                 )
                 return render(request, "auth/form.html", {
-                    "heading": "Слишком много попыток",
-                    "message": f"Повторите через {settings.LOGIN_LOCK_MINUTES} минут "
-                               f"или восстановите пароль.",
+                    "heading": ui_gettext('Слишком много попыток'),
+                    "message": ui_gettext('Повторите через %(value1)s минут или восстановите пароль.') % {'value1': settings.LOGIN_LOCK_MINUTES},
                 })
 
             user = authenticate(
@@ -328,7 +349,7 @@ def login_view(request):
     return render(
         request,
         "auth/form.html",
-        {"form": form, "heading": "Вход", "button": "Войти"},
+        {"form": form, "heading": ui_gettext('Вход'), "button": ui_gettext('Войти')},
     )
 
 
@@ -557,8 +578,52 @@ def profile_student(request):
     else:
         form = StudentProfileForm(initial={"full_name": user.full_name})
     return render(request, "auth/form.html",
-                  {"form": form, "heading": "Анкета студента", "button": "Сохранить"})
+                  {"form": form, "heading": ui_gettext('Анкета студента'), "button": ui_gettext('Сохранить')})
 
+
+@login_required
+def profile_buddy(request):
+    """Профиль buddy: контакт, язык, график и границы роли.
+
+    Эти сведения студент видит на странице «Мой Buddy».
+    """
+    user = request.user
+    if user.role != User.Role.BUDDY:
+        return redirect("home")
+    profile, _ = BuddyProfile.objects.get_or_create(user=user)
+    if request.method == "POST":
+        form = BuddyProfileForm(request.POST)
+        if form.is_valid():
+            user.full_name = form.cleaned_data["full_name"]
+            user.save(update_fields=["full_name"])
+            for field in ("contact_type", "contact_value", "language",
+                          "responsible_time", "role_boundaries"):
+                setattr(profile, field, form.cleaned_data[field])
+            profile.save(update_fields=[
+                "contact_type", "contact_value", "language",
+                "responsible_time", "role_boundaries"])
+            return redirect("home")
+    else:
+        form = BuddyProfileForm(initial={
+            "full_name": user.full_name,
+            "contact_type": profile.contact_type,
+            "contact_value": profile.contact_value,
+            "language": profile.language,
+            "responsible_time": profile.responsible_time,
+            "role_boundaries": profile.role_boundaries,
+        })
+    english = getattr(request, "ui_language", "ru") == "en"
+
+    return render(
+        request,
+        "auth/form.html",
+        {
+            "form": form,
+            "heading": "My profile" if english else ui_gettext('Профиль buddy'),
+            "button": "Save" if english else ui_gettext('Сохранить'),
+            "is_buddy_profile": True,
+        },
+    )
 
 def pending(request):
     user_id = request.session.get("pending_approval_user_id")
@@ -592,7 +657,7 @@ def pending(request):
             request,
             "Your account has been approved. Log in to continue."
             if english
-            else "Ваш аккаунт одобрен. Войдите, чтобы продолжить.",
+            else ui_gettext('Ваш аккаунт одобрен. Войдите, чтобы продолжить.'),
         )
 
         return redirect("auth:login")
@@ -648,17 +713,17 @@ def entry_page(request, mode="welcome"):
     english = language == "en"
 
     if mode == "login":
-        heading = "Log in as" if english else "Войти как"
+        heading = "Log in as" if english else ui_gettext('Войти как')
     elif mode == "register":
-        heading = "Sign up as" if english else "Зарегистрироваться как"
+        heading = "Sign up as" if english else ui_gettext('Зарегистрироваться как')
     else:
         heading = "GoGlobal"
 
     roles = []
 
     for role, ru_label, en_label in [
-        ("curator", "Куратор", "Curator"),
-        ("student", "Студент", "Student"),
+        ("curator", ui_gettext('Куратор'), "Curator"),
+        ("student", ui_gettext('Студент'), "Student"),
         ("buddy", "Buddy", "Buddy"),
     ]:
         if mode == "login":

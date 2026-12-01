@@ -1,0 +1,127 @@
+{% extends "auth/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Контакты ответственных — GoGlobal" %}{% endblock %}
+
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="contacts-heading">
+  <h1 id="contacts-heading" class="auth-heading">
+    {% translate "Контакты ответственных" %}
+  </h1>
+
+  {% include "exchange/_messages.html" %}
+
+  <p class="auth-message">
+    {% translate "Добавьте контакт, укажите зону ответственности и график. После проверки сведений отметьте их актуальность. Привязка к категории и маршруту настраивается отдельно." %}
+  </p>
+
+  <a
+    class="secondary-button"
+    href="{% url 'exchange:contact_create' %}?lang={{ ui_language|urlencode }}"
+  >
+    {% translate "Добавить контакт" %}
+  </a>
+
+  <ul class="catalog-list">
+    {% for row in rows %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ row.contact.name }}</h2>
+
+        <p>
+          {% if not row.contact.is_active %}
+            <span class="instruction-status instruction-status--archived">
+              {% translate "Отключён" %}
+            </span>
+          {% elif row.verified %}
+            <span class="instruction-status instruction-status--published">
+              {% translate "Актуальность подтверждена" %}
+            </span>
+          {% else %}
+            <span class="instruction-status instruction-status--draft">
+              {% translate "Требует проверки" %}
+            </span>
+          {% endif %}
+        </p>
+
+        <dl class="catalog-details">
+          <div>
+            <dt>{% translate "Зона ответственности" %}</dt>
+            <dd>
+              {% if row.contact.responsibility %}{{ row.contact.responsibility }}{% else %}{% translate "Не указана" %}{% endif %}
+            </dd>
+          </div>
+
+          <div>
+            <dt>{% translate "Способ связи" %}</dt>
+            <dd>{{ row.contact.contact_type }}</dd>
+          </div>
+
+          <div>
+            <dt>{% translate "Контакт" %}</dt>
+            <dd>{{ row.contact.contact_value }}</dd>
+          </div>
+
+          <div>
+            <dt>{% translate "График" %}</dt>
+            <dd>
+              {% if row.contact.work_schedule %}{{ row.contact.work_schedule|linebreaksbr }}{% else %}{% translate "Не указан" %}{% endif %}
+            </dd>
+          </div>
+
+          <div>
+            <dt>{% translate "Последняя проверка" %}</dt>
+            <dd>
+              {% if row.contact.verified_at %}
+                {{ row.contact.verified_at|date:"d.m.Y H:i" }}
+              {% else %}
+                {% translate "Проверка не отмечена" %}
+              {% endif %}
+            </dd>
+          </div>
+        </dl>
+
+        <div class="auth-navigation">
+          <a
+            class="secondary-button"
+            href="{% url 'exchange:contact_edit' row.contact.pk %}?lang={{ ui_language|urlencode }}"
+          >
+            {% translate "Редактировать" %}
+          </a>
+
+          {% if row.contact.is_active %}
+            <form
+              method="post"
+              action="{% url 'exchange:contact_verify' row.contact.pk %}?lang={{ ui_language|urlencode }}"
+            >
+              {% csrf_token %}
+              <button class="secondary-button" type="submit">
+                {% translate "Подтвердить проверку актуальности" %}
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <p class="catalog-name">{% translate "Контактов пока нет" %}</p>
+        <p>
+          {% translate "Добавьте первый контакт для настройки поиска помощи." %}
+        </p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:category_list' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% translate "Категории помощи" %}
+    </a>
+
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
+      {% translate "В кабинет" %}
+    </a>
+  </nav>
+</section>
+{% endblock %}
