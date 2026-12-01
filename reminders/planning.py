@@ -60,6 +60,8 @@ def recalculate_task(task_id, *, channel_available, clock=None):
             and student.is_active
             and student.is_approved
             and student.email_verified
+            # отозванное согласие = канал доставки недоступен
+            and student.consent_revoked_at is None
         )
 
         if not base_eligible:

@@ -628,3 +628,90 @@ class StudentNotificationSettingsTests(TestCase):
     def test_empty_address_and_timezone_allowed(self):
         response = self._post()
         self.assertEqual(response.status_code, 302)  # fallback на аккаунт/вуз
+
+
+from exchange.models import (
+    ChecklistItem,
+    ExchangeParticipation,
+    ExchangeRoute,
+    PersonalTask,
+    Stage,
+    University,
+)
+from reminders.models import Reminder, ReminderStatus
+from reminders.planning import recalculate_task
+
+from .services import revoke_consent
+
+
+class ConsentRevocationTests(TestCase):
+    """отзыв согласия останавливает отправки и журналируется."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="revoke-student@example.com", password="Strong1!pass",
+            full_name="Студент Отзыв", role=User.Role.STUDENT,
+            is_approved=True, email_verified=True,
+            consent_version="1", consented_at=timezone.now())
+        self.curator = User.objects.create_user(
+            email="revoke-curator@example.com", password="Strong1!pass",
+            full_name="Куратор Отзыв", role=User.Role.CURATOR,
+            is_approved=True, email_verified=True)
+
+    def _task_with_reminder(self):
+        """Активная задача студента с запланированным напоминанием."""
+        first = University.objects.create(name="Откуда")
+        second = University.objects.create(name="Куда")
+        route = ExchangeRoute.objects.create(
+            name="Маршрут", from_university=first, to_university=second)
+        participation = ExchangeParticipation.objects.create(
+            student=self.user, curator=self.curator, route=route)
+        item = ChecklistItem.objects.create(
+            route=route, stage=Stage.PREPARATION,
+            title="Паспорт", display_order=1)
+        task = PersonalTask.objects.create(
+            participation=participation, item=item,
+            assigned_by=self.curator,
+            due_at=timezone.now() + timedelta(days=3))
+        recalculate_task(task.pk, channel_available=True)
+        self.assertTrue(Reminder.objects.filter(
+            task=task, status=ReminderStatus.SCHEDULED).exists())
+        return task
+
+    def test_revoke_sets_timestamp_and_audit(self):
+        self.assertTrue(revoke_consent(self.user, self.user))
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.consent_revoked_at)
+        event = AuditEvent.objects.get(operation="privacy.consent_revoke")
+        self.assertEqual(event.object_type, "user")
+        self.assertEqual(event.object_id, str(self.user.pk))
+        self.assertEqual(event.result, "success")
+
+    def test_revoke_is_idempotent(self):
+        self.assertTrue(revoke_consent(self.user, self.user))
+        self.assertFalse(revoke_consent(self.user, self.user))
+        self.assertEqual(AuditEvent.objects.filter(
+            operation="privacy.consent_revoke").count(), 1)
+
+    def test_revoke_cancels_scheduled_reminders(self):
+        task = self._task_with_reminder()
+        with override_settings(REMINDERS_PLANNING_ENABLED=True):
+            with self.captureOnCommitCallbacks(execute=True):
+                revoke_consent(self.user, self.user)
+        self.assertFalse(Reminder.objects.filter(
+            task=task, status=ReminderStatus.SCHEDULED).exists())
+        self.assertTrue(Reminder.objects.filter(
+            task=task, status=ReminderStatus.CANCELLED).exists())
+
+    def test_revoke_view(self):
+        self.client.force_login(self.user)
+        response = self.client.get("/profile/consent/revoke/")
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post("/profile/consent/revoke/")
+        self.assertEqual(response.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.consent_revoked_at)
+
+    def test_revoke_view_requires_login(self):
+        response = self.client.get("/profile/consent/revoke/")
+        self.assertEqual(response.status_code, 302)

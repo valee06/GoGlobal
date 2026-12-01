@@ -16,7 +16,8 @@ from .forms import (BuddyProfileForm, EmailCodeForm, LoginForm,
                     StudentProfileForm, StudentRegistrationForm)
 from .models import BuddyProfile, OneTimeCode, User, Invitation, StudentProfile
 from .services import (kill_user_sessions, login_locked,
-                       register_login_failure, reset_login_failures)
+                       register_login_failure, reset_login_failures,
+                       revoke_consent)
 
 from django.contrib import messages
 from .codes import (
@@ -773,3 +774,17 @@ def entry_page(request, mode="welcome"):
 
 def personal_data_consent(request):
     return render(request, "auth/personal_data_consent.html")
+
+
+@login_required
+def consent_revoke(request):
+    """Отзыв согласия на обработку персональных данных.
+
+    GET — страница подтверждения, POST — сам отзыв. Отзыв останавливает
+    все будущие отправки уведомлений; обезличивание профиля выполняется
+    отдельной процедурой по расписанию.
+    """
+    if request.method == "POST":
+        revoke_consent(request.user, request.user)
+        return redirect("home")
+    return render(request, "auth/consent_revoke_confirm.html")

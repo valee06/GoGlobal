@@ -37,6 +37,9 @@ class User(AbstractUser):
     email_verified = models.BooleanField(default=False)
     consent_version = models.CharField(max_length=20, blank=True)
     consented_at = models.DateTimeField(null=True, blank=True)
+    # Отзыв согласия: с этого момента канал доставки
+    # уведомлений недоступен, отправки отменяются.
+    consent_revoked_at = models.DateTimeField(null=True, blank=True)
     approved_by = models.CharField(max_length=150, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
 
