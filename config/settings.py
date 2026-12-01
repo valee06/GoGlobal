@@ -235,3 +235,6 @@ if not 1 <= CONTACT_REVIEW_PERIOD_DAYS <= 3650:
     raise ImproperlyConfigured(
         "CONTACT_REVIEW_PERIOD_DAYS должен быть от 1 до 3650."
     )
+
+# Пересчёт включим после проверки интеграции и применения миграций.
+REMINDERS_PLANNING_ENABLED = False
