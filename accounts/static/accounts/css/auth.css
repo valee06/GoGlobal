@@ -18,7 +18,7 @@ body {
   min-height: 100dvh;
   background: var(--page-bg);
   color: var(--ink);
-  font-family: "Courier New", Courier, monospace;
+  font-family: "Anonymous Pro", "Courier New", monospace;
   font-size: 16px;
   line-height: 1.5;
 }
@@ -941,4 +941,29 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--focus); }
   max-width: 100%;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+
+/* Строчные буквы в подписях интерфейса */
+.auth-heading,
+.welcome-title,
+.role-label,
+.primary-button,
+.secondary-button,
+.auth-navigation a,
+.field-main > label,
+.checkbox-row label,
+.role-fieldset legend,
+.field-help,
+.required-note,
+.catalog-details dt,
+.task-status,
+.instruction-status {
+  text-transform: lowercase;
+}
+
+/* Менять размер шрифта */
+.primary-button,
+.secondary-button {
+  font-size: 20px;
 }
