@@ -236,5 +236,6 @@ if not 1 <= CONTACT_REVIEW_PERIOD_DAYS <= 3650:
         "CONTACT_REVIEW_PERIOD_DAYS должен быть от 1 до 3650."
     )
 
-# Пересчёт включим после проверки интеграции и применения миграций.
-REMINDERS_PLANNING_ENABLED = False
+REMINDERS_PLANNING_ENABLED = (
+    os.getenv("REMINDERS_PLANNING_ENABLED", "0") == "1"
+)
