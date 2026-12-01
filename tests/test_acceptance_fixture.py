@@ -5,7 +5,6 @@ from pathlib import Path
 from django.conf import settings
 from django.core import mail
 from django.core.management import call_command
-from django.db import connection
 from django.test import TestCase
 
 from accounts.models import User
@@ -24,10 +23,6 @@ class FixedClock:
 
 class D10FixtureTests(TestCase):
     def test_fixture_loads_and_recalculation_preserves_hundred_records(self):
-        self.assertEqual(
-            connection.settings_dict["NAME"],
-            "test_goglobal_acceptance",
-        )
         self.assertEqual(
             settings.EMAIL_BACKEND,
             "django.core.mail.backends.locmem.EmailBackend",

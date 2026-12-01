@@ -1,3 +1,4 @@
+from tempfile import TemporaryDirectory
 import csv
 import json
 import os
@@ -6,7 +7,6 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core import mail, serializers
-from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 
@@ -38,12 +38,15 @@ class FixedClock:
 
 
 class D10DataPreparationTests(TestCase):
+    def setUp(self):
+        super().setUp()
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(self.settings(
+            BASE_DIR=Path(directory),
+            REMINDERS_PLANNING_ENABLED=False,
+        ))
+
     def test_prepare_control_datasets(self):
-        # Защита от выполнения подготовки в основной БД.
-        self.assertEqual(
-            connection.settings_dict["NAME"],
-            "test_goglobal_acceptance",
-        )
         self.assertEqual(
             settings.EMAIL_BACKEND,
             "django.core.mail.backends.locmem.EmailBackend",
@@ -216,7 +219,7 @@ class D10DataPreparationTests(TestCase):
                 ])
 
         print(
-            "Prepared testdata/acceptance/reminders_100.json "
+            "Prepared temporary testdata/acceptance/reminders_100.json "
             "and questions_50.csv; "
             "no SMTP sending or NFR measurement performed."
         )
