@@ -75,7 +75,7 @@
         {% else %}
           <div class="field-row{% if field.errors %} has-error{% endif %}">
             <div class="field-main">
-              {% if field.field.widget.input_type == "checkbox" %}
+                            {% if field.name == "consent_personal_data" %}
                 <div class="checkbox-row">
                   {{ field }}
 
@@ -105,6 +105,30 @@
                       <span class="required-mark" aria-hidden="true">*</span>
                     {% endif %}
                   </div>
+                </div>
+
+              {% elif field.field.widget.allow_multiple_selected and field.field.widget.input_type == "checkbox" %}
+                <fieldset class="role-fieldset">
+                  <legend>
+                    {% translate field.label %}
+                    {% if field.field.required %}
+                      <span class="required-mark" aria-hidden="true">*</span>
+                    {% endif %}
+                  </legend>
+
+                  {{ field }}
+                </fieldset>
+
+              {% elif field.field.widget.input_type == "checkbox" %}
+                <div class="checkbox-row">
+                  {{ field }}
+
+                  <label for="{{ field.id_for_label }}">
+                    {% translate field.label %}
+                    {% if field.field.required %}
+                      <span class="required-mark" aria-hidden="true">*</span>
+                    {% endif %}
+                  </label>
                 </div>
 
               {% elif field.field.widget.input_type == "radio" %}
@@ -236,21 +260,6 @@
     ></script>
   {% endif %}
 
-  {% if user.is_authenticated %}
-    <div class="auth-navigation">
-      <form method="post" action="{% url 'auth:logout' %}">
-        {% csrf_token %}
-        <button class="secondary-button" type="submit">
-          {% if ui_language == "en" %}
-            Log out
-          {% else %}
-            Выйти
-          {% endif %}
-        </button>
-      </form>
-    </div>
-  {% endif %}
-
   <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
         {% if request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "university_create" or request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "university_edit" %}
       <a
@@ -282,6 +291,47 @@
         href="{% url 'exchange:route_detail' checklist_route.pk %}"
       >
         К чек-листу маршрута
+      </a>
+
+        {% elif request.resolver_match.namespace == "exchange" and request.resolver_match.url_name == "assign_buddy" %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:student_list' %}"
+      >
+        К списку студентов
+      </a>
+
+            {% elif is_buddy_profile %}
+      <a class="secondary-button" href="{% url 'home' %}">
+        {% if ui_language == "en" %}
+          My account
+        {% else %}
+          В кабинет
+        {% endif %}
+      </a>
+
+    {% elif deadline_task %}
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:task_detail' deadline_task.pk %}"
+      >
+        {% if ui_language == "en" %}
+          Back to task
+        {% else %}
+          К задаче
+        {% endif %}
+      </a>
+
+    {% elif task_participation %}c
+      <a
+        class="secondary-button"
+        href="{% url 'exchange:participation_tasks' task_participation.pk %}"
+      >
+        {% if ui_language == "en" %}
+          Back to student tasks
+        {% else %}
+          К задачам студента
+        {% endif %}
       </a>
 
     {% elif request.resolver_match.url_name == "register_staff" or request.resolver_match.url_name == "register_student" %}

@@ -1,15 +1,27 @@
 {% extends "auth/base.html" %}
+{% load l10n %}
 
-{% block title %}Мои подопечные — GoGlobal{% endblock %}
+{% block title %}My exchange students — GoGlobal{% endblock %}
 
 {% block content %}
 <section class="auth-card catalog-card" aria-labelledby="wards-heading">
-  <h1 id="wards-heading" class="auth-heading">Мои подопечные</h1>
+  <h1 id="wards-heading" class="auth-heading">
+    My exchange students
+  </h1>
+
+  {% include "exchange/_messages.html" %}
 
   <p class="auth-message">
-    Студенты, закреплённые за вами действующими назначениями.
-    На этапе пребывания вы назначаете и проверяете их задачи.
+    Students currently assigned to you.
+    During their stay, you can assign and review their tasks.
   </p>
+
+  <a
+    class="secondary-button"
+    href="{% url 'exchange:task_review_queue' %}"
+  >
+    Tasks to review
+  </a>
 
   <ul class="catalog-list">
     {% for ward in wards %}
@@ -20,43 +32,100 @@
 
         <dl class="catalog-details">
           <div>
-            <dt>Маршрут</dt>
+            <dt>Route</dt>
             <dd>{{ ward.participation.route.name }}</dd>
           </div>
+
           <div>
-            <dt>Этап</dt>
-            <dd>{{ ward.participation.get_current_stage_display }}</dd>
+            <dt>Current stage</dt>
+            <dd>
+              {% if ward.participation.current_stage == 1 %}
+                Preparation
+              {% elif ward.participation.current_stage == 2 %}
+                Stay
+              {% else %}
+                Return
+              {% endif %}
+            </dd>
           </div>
+
           <div>
-            <dt>Назначен с</dt>
+            <dt>Assigned since</dt>
             <dd>{{ ward.assigned_at|date:"d.m.Y" }}</dd>
           </div>
         </dl>
 
-        <a
-          class="secondary-button"
-          href="{% url 'exchange:participation_tasks' ward.participation.pk %}"
-        >
-          Задачи студента
-        </a>
-        <a
-          class="secondary-button"
-          href="{% url 'exchange:route_detail' ward.participation.route.pk %}"
-        >
-          Чек-лист маршрута
-        </a>
+        <div class="student-progress">
+          <h3 class="catalog-name">Current stage progress</h3>
+
+          {% for row in ward.ui_progress %}
+            <div class="student-progress-stage">
+              <p>
+                <strong>{{ row.percent }}%</strong>
+                — {{ row.confirmed }} of {{ row.total }} confirmed
+              </p>
+
+              {% if row.total %}
+                <progress
+                  class="task-progress"
+                  value="{{ row.confirmed|unlocalize }}"
+                  max="{{ row.total|unlocalize }}"
+                  aria-label="Confirmed tasks for the current stage"
+                ></progress>
+              {% else %}
+                <progress
+                  class="task-progress"
+                  value="0"
+                  max="1"
+                  aria-label="No tasks assigned for the current stage"
+                ></progress>
+              {% endif %}
+
+              <p class="field-help">
+                Awaiting review: {{ row.awaiting }}.
+                Overdue: {{ row.overdue }}.
+              </p>
+            </div>
+          {% endfor %}
+        </div>
+
+        {% if ward.participation.current_stage != 2 %}
+          <p class="field-help">
+            Task assignment and review become available
+            during the Stay stage.
+          </p>
+        {% endif %}
+
+        <nav class="auth-navigation" aria-label="Student actions">
+          <a
+            class="secondary-button"
+            href="{% url 'exchange:participation_tasks' ward.participation.pk %}"
+          >
+            Student tasks
+          </a>
+
+          <a
+            class="secondary-button"
+            href="{% url 'exchange:route_detail' ward.participation.route.pk %}"
+          >
+            Route checklist
+          </a>
+        </nav>
       </li>
     {% empty %}
       <li class="catalog-empty">
-        <p class="catalog-name">Подопечных пока нет</p>
-        <p>Куратор назначит вам студентов.</p>
+        <p class="catalog-name">No students assigned yet</p>
+        <p>
+          Your curator will assign exchange students to you.
+          Their progress will appear here.
+        </p>
       </li>
     {% endfor %}
   </ul>
 
-  <nav class="auth-navigation" aria-label="Навигация">
+  <nav class="auth-navigation" aria-label="Navigation">
     <a class="secondary-button" href="{% url 'home' %}">
-      В кабинет
+      My account
     </a>
   </nav>
 </section>

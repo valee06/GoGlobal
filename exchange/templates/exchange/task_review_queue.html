@@ -1,0 +1,112 @@
+{% extends "auth/base.html" %}
+
+{% block title %}
+  {% if ui_language == "en" %}
+    Tasks to review
+  {% else %}
+    Очередь проверки задач
+  {% endif %}
+  — GoGlobal
+{% endblock %}
+
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="queue-heading">
+  <h1 id="queue-heading" class="auth-heading">
+    {% if ui_language == "en" %}
+      Tasks to review
+    {% else %}
+      Очередь проверки задач
+    {% endif %}
+  </h1>
+
+  {% include "exchange/_messages.html" %}
+
+  <p class="auth-message">
+    {% if ui_language == "en" %}
+      Tasks awaiting your review, oldest submissions first.
+    {% else %}
+      Задачи, ожидающие вашей проверки.
+      Сначала показаны отправленные раньше.
+    {% endif %}
+  </p>
+
+  <ul class="catalog-list">
+    {% for task in tasks %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ task.item.title }}</h2>
+
+        <dl class="catalog-details">
+          <div>
+            <dt>
+              {% if ui_language == "en" %}Student{% else %}Студент{% endif %}
+            </dt>
+            <dd>
+              {{ task.participation.student.full_name|default:task.participation.student.email }}
+            </dd>
+          </div>
+
+          <div>
+            <dt>
+              {% if ui_language == "en" %}Route{% else %}Маршрут{% endif %}
+            </dt>
+            <dd>{{ task.participation.route.name }}</dd>
+          </div>
+
+          <div>
+            <dt>
+              {% if ui_language == "en" %}Status{% else %}Статус{% endif %}
+            </dt>
+            <dd>
+              <span class="task-status task-status--awaiting_confirmation">
+                {% if ui_language == "en" %}
+                  Awaiting review
+                {% else %}
+                  На проверке
+                {% endif %}
+              </span>
+            </dd>
+          </div>
+        </dl>
+
+        <a
+          class="secondary-button"
+          href="{% url 'exchange:task_detail' task.pk %}"
+        >
+          {% if ui_language == "en" %}
+            Review task
+          {% else %}
+            Проверить задачу
+          {% endif %}
+        </a>
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <p class="catalog-name">
+          {% if ui_language == "en" %}
+            No tasks awaiting your review
+          {% else %}
+            Нет задач, ожидающих вашей проверки
+          {% endif %}
+        </p>
+        <p>
+          {% if ui_language == "en" %}
+            Tasks will appear here when students submit them.
+          {% else %}
+            Здесь появятся задачи, когда студенты отправят их на проверку.
+          {% endif %}
+        </p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="auth-navigation" aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}">
+    <a class="secondary-button" href="{% url 'home' %}">
+      {% if ui_language == "en" %}
+        My account
+      {% else %}
+        В кабинет
+      {% endif %}
+    </a>
+  </nav>
+</section>
+{% endblock %}

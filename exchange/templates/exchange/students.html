@@ -1,4 +1,5 @@
 {% extends "auth/base.html" %}
+{% load l10n %}
 
 {% block title %}Мои студенты — GoGlobal{% endblock %}
 
@@ -7,6 +8,8 @@
   <h1 id="students-heading" class="auth-heading">
     Мои студенты
   </h1>
+
+  {% include "exchange/_messages.html" %}
 
   <p class="auth-message">
     Здесь отображаются студенты, закреплённые за вами.
@@ -39,23 +42,107 @@
               <dd>{{ participation.get_current_stage_display }}</dd>
             </div>
           </dl>
+          <div class="student-buddy">
+            <h3 class="catalog-name">Назначенный buddy</h3>
 
-          <a
-            class="secondary-button"
-            href="{% url 'exchange:participation_edit' participation.pk %}"
-          >
-            Редактировать участие
-          </a>
-          {% if participation.current_stage < 3 %}
-            <div class="auth-navigation">
+            {% for assignment in participation.ui_buddy_assignments %}
+              <dl class="catalog-details">
+                <div>
+                  <dt>Имя</dt>
+                  <dd>
+                    {{ assignment.buddy.full_name|default:assignment.buddy.email }}
+                  </dd>
+                </div>
+
+                <div>
+                  <dt>Почта</dt>
+                  <dd>{{ assignment.buddy.email }}</dd>
+                </div>
+
+                <div>
+                  <dt>Дата назначения</dt>
+                  <dd>{{ assignment.assigned_at|date:"d.m.Y" }}</dd>
+                </div>
+              </dl>
+                            <a
+                class="secondary-button"
+                href="{% url 'exchange:end_assignment_confirm' assignment.pk %}"
+              >
+                Завершить назначение buddy
+              </a>
+            {% empty %}
+              <p class="auth-message">
+                Buddy пока не назначен. Выберите помощника
+                кнопкой «Назначить или заменить buddy».
+              </p>
+            {% endfor %}
+          </div>
+          <div class="student-progress">
+            <h3 class="catalog-name">Прогресс по этапам</h3>
+
+            {% for row in participation.ui_progress %}
+              <div class="student-progress-stage">
+                <p>
+                  <strong>{{ row.label }} — {{ row.percent }}%</strong>
+                </p>
+
+                <p class="field-help">
+                  Подтверждено {{ row.confirmed }} из {{ row.total }}
+                </p>
+
+                {% if row.total %}
+                  <progress
+                    class="task-progress"
+                    value="{{ row.confirmed|unlocalize }}"
+                    max="{{ row.total|unlocalize }}"
+                    aria-label="Подтверждённые задачи: {{ row.label }}"
+                  ></progress>
+                {% else %}
+                  <progress
+                    class="task-progress"
+                    value="0"
+                    max="1"
+                    aria-label="{{ row.label }}: задачи не назначены"
+                  ></progress>
+                {% endif %}
+
+                <p class="field-help">
+                  На проверке: {{ row.awaiting }}.
+                  Просрочено: {{ row.overdue }}.
+                </p>
+              </div>
+            {% endfor %}
+          </div>
+
+          <nav class="auth-navigation" aria-label="Действия с участием студента">
+            <a
+              class="secondary-button"
+              href="{% url 'exchange:participation_edit' participation.pk %}"
+            >
+              Редактировать участие
+            </a>
+
+            <a
+              class="secondary-button"
+              href="{% url 'exchange:participation_tasks' participation.pk %}"
+            >
+              Задачи и прогресс
+            </a>
+              <a
+              class="secondary-button"
+              href="{% url 'exchange:assign_buddy' participation.pk %}"
+            >
+              Назначить или заменить buddy
+            </a>
+            {% if participation.current_stage < 3 %}
               <a
                 class="secondary-button"
                 href="{% url 'exchange:participation_advance_confirm' participation.pk %}"
               >
                 На следующий этап
               </a>
-            </div>
-          {% endif %}
+            {% endif %}
+          </nav>
         {% empty %}
           <p class="auth-message">
             Активное участие в обмене ещё не создано.
@@ -81,6 +168,13 @@
   </ul>
 
   <nav class="auth-navigation" aria-label="Навигация">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:task_review_queue' %}"
+    >
+      Очередь проверки задач
+    </a>
+
     <a
       class="secondary-button"
       href="{% url 'auth:invitations' %}"

@@ -1,46 +1,133 @@
 {% extends "auth/base.html" %}
 {% load tz %}
+{% load l10n %}
 
-{% block title %}Задачи — GoGlobal{% endblock %}
+{% block title %}
+  {% if ui_language == "en" %}Tasks{% else %}Задачи{% endif %}
+  — GoGlobal
+{% endblock %}
 
 {% block content %}
 <section class="auth-card catalog-card" aria-labelledby="tasks-heading">
   <h1 id="tasks-heading" class="auth-heading">
-    {% if participation %}
-      Задачи — {{ participation.route.name }}
-    {% else %}
-      Задачи
-    {% endif %}
+    {% if ui_language == "en" %}Tasks{% else %}Задачи{% endif %}
+    {% if participation %}— {{ participation.route.name }}{% endif %}
   </h1>
+
+  {% include "exchange/_messages.html" %}
 
   {% if not participation %}
     <p class="auth-message">
-      У вас пока нет активного участия в обмене — задачи появятся,
-      когда куратор оформит участие и назначит их.
+      {% if ui_language == "en" %}
+        You do not have an active exchange participation yet.
+        Your tasks will appear after your curator creates it
+        and tasks are assigned.
+      {% else %}
+        У вас пока нет активного участия в обмене.
+        Задачи появятся после оформления участия и их назначения.
+      {% endif %}
     </p>
   {% else %}
     <dl class="catalog-details">
       <div>
-        <dt>Студент</dt>
-        <dd>{{ participation.student.full_name|default:participation.student.email }}</dd>
+        <dt>
+          {% if ui_language == "en" %}Student{% else %}Студент{% endif %}
+        </dt>
+        <dd>
+          {{ participation.student.full_name|default:participation.student.email }}
+        </dd>
       </div>
+
       <div>
-        <dt>Текущий этап</dt>
-        <dd>{{ participation.get_current_stage_display }}</dd>
+        <dt>
+          {% if ui_language == "en" %}
+            Current stage
+          {% else %}
+            Текущий этап
+          {% endif %}
+        </dt>
+        <dd>
+          {% if ui_language == "en" %}
+            {% if participation.current_stage == 1 %}
+              Preparation
+            {% elif participation.current_stage == 2 %}
+              Stay
+            {% else %}
+              Return
+            {% endif %}
+          {% else %}
+            {{ participation.get_current_stage_display }}
+          {% endif %}
+        </dd>
       </div>
+
       {% for row in progress %}
         <div>
-          <dt>Прогресс — {{ row.label }}</dt>
+          <dt>
+            {% if ui_language == "en" %}
+              Progress —
+              {% if row.label == "Подготовка" %}
+                Preparation
+              {% elif row.label == "Пребывание" %}
+                Stay
+              {% else %}
+                Return
+              {% endif %}
+            {% else %}
+              Прогресс — {{ row.label }}
+            {% endif %}
+          </dt>
+
           <dd>
-            {{ row.percent }}% (подтверждено {{ row.confirmed }} из {{ row.total }}){% if row.awaiting %}, на проверке: {{ row.awaiting }}{% endif %}{% if row.overdue %}, просрочено: {{ row.overdue }}{% endif %}
+            <strong>{{ row.percent }}%</strong>
+            —
+            {% if ui_language == "en" %}
+              {{ row.confirmed }} of {{ row.total }} confirmed
+            {% else %}
+              подтверждено {{ row.confirmed }} из {{ row.total }}
+            {% endif %}
+
+            {% if row.total %}
+              <progress
+                class="task-progress"
+                value="{{ row.confirmed|unlocalize }}"
+                max="{{ row.total|unlocalize }}"
+                aria-label="{% if ui_language == 'en' %}Confirmed tasks{% else %}Подтверждённые задачи{% endif %}"
+              ></progress>
+            {% else %}
+              <progress
+                class="task-progress"
+                value="0"
+                max="1"
+                aria-label="{% if ui_language == 'en' %}No tasks assigned{% else %}Задачи пока не назначены{% endif %}"
+              ></progress>
+            {% endif %}
+
+            {% if row.awaiting %}
+              <p class="field-help">
+                {% if ui_language == "en" %}
+                  Awaiting review:
+                {% else %}
+                  На проверке:
+                {% endif %}
+                {{ row.awaiting }}
+              </p>
+            {% endif %}
+
+            {% if row.overdue %}
+              <p class="field-help">
+                {% if ui_language == "en" %}
+                  Overdue:
+                {% else %}
+                  Просрочено:
+                {% endif %}
+                {{ row.overdue }}
+              </p>
+            {% endif %}
           </dd>
         </div>
       {% endfor %}
     </dl>
-
-    {% if not tasks %}
-      <p class="auth-message">Задач пока нет.</p>
-    {% endif %}
 
     <ul class="catalog-list">
       {% for task in tasks %}
@@ -53,18 +140,65 @@
 
           <dl class="catalog-details">
             <div>
-              <dt>Этап</dt>
-              <dd>{{ task.item.get_stage_display }}</dd>
+              <dt>
+                {% if ui_language == "en" %}Stage{% else %}Этап{% endif %}
+              </dt>
+              <dd>
+                {% if ui_language == "en" %}
+                  {% if task.item.stage == 1 %}
+                    Preparation
+                  {% elif task.item.stage == 2 %}
+                    Stay
+                  {% else %}
+                    Return
+                  {% endif %}
+                {% else %}
+                  {{ task.item.get_stage_display }}
+                {% endif %}
+              </dd>
             </div>
+
             <div>
-              <dt>Статус</dt>
-              <dd>{{ task.get_status_display }}</dd>
+              <dt>
+                {% if ui_language == "en" %}Status{% else %}Статус{% endif %}
+              </dt>
+              <dd>
+                <span class="task-status task-status--{{ task.status }}">
+                  {% if ui_language == "en" %}
+                    {% if task.status == "pending" %}
+                      To do
+                    {% elif task.status == "awaiting_confirmation" %}
+                      Awaiting review
+                    {% elif task.status == "confirmed" %}
+                      Confirmed
+                    {% elif task.status == "needs_revision" %}
+                      Needs revision
+                    {% endif %}
+                  {% else %}
+                    {{ task.get_status_display }}
+                  {% endif %}
+                </span>
+                {% if task.is_overdue %}
+  <span class="task-status task-status--overdue">
+    {% if ui_language == "en" %}
+      Overdue
+    {% else %}
+      Просрочено
+    {% endif %}
+  </span>
+{% endif %}
+              </dd>
             </div>
+
             <div>
-              <dt>Срок</dt>
+              <dt>
+                {% if ui_language == "en" %}Deadline{% else %}Срок{% endif %}
+              </dt>
               <dd>
                 {% if task.due_at %}
                   {{ task.due_at|timezone:task.display_tz|date:"d.m.Y H:i" }} ({{ task.display_tz }})
+                {% elif ui_language == "en" %}
+                  Not set
                 {% else %}
                   Не задан
                 {% endif %}
@@ -72,17 +206,53 @@
             </div>
           </dl>
         </li>
+      {% empty %}
+        <li class="catalog-empty">
+          <p class="catalog-name">
+            {% if ui_language == "en" %}
+              No tasks to display
+            {% else %}
+              Нет задач для отображения
+            {% endif %}
+          </p>
+          <p>
+            {% if ui_language == "en" %}
+              Assigned tasks will appear here.
+            {% else %}
+              Здесь появятся назначенные задачи.
+            {% endif %}
+          </p>
+        </li>
       {% endfor %}
     </ul>
 
     {% if can_assign %}
-      <a
-        class="secondary-button"
-        href="{% url 'exchange:task_assign' participation.pk %}"
-      >
-        Назначить задачу
-      </a>
+      <nav class="auth-navigation">
+        <a
+          class="secondary-button"
+          href="{% url 'exchange:task_assign' participation.pk %}"
+        >
+          {% if ui_language == "en" %}
+            Assign tasks
+          {% else %}
+            Назначить задачи
+          {% endif %}
+        </a>
+      </nav>
     {% endif %}
   {% endif %}
+
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
+  >
+    <a class="secondary-button" href="{% url 'home' %}">
+      {% if ui_language == "en" %}
+        My account
+      {% else %}
+        В кабинет
+      {% endif %}
+    </a>
+  </nav>
 </section>
 {% endblock %}
