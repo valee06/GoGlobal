@@ -18,6 +18,37 @@ services:
       retries: 12
     restart: "no"
 
+  restore:
+    profiles:
+      - tools
+    build:
+      context: ./backup
+      dockerfile: Dockerfile.restore
+    environment:
+      PGHOST: db-restore
+      PGPORT: "5432"
+      PGDATABASE: goglobal_restore
+      PGUSER: restore_operator
+      PGPASSWORD: ${RESTORE_POSTGRES_PASSWORD:?Set RESTORE_POSTGRES_PASSWORD}
+      PGCONNECT_TIMEOUT: "10"
+      BACKUP_ENCRYPTION_PASSPHRASE: ${BACKUP_ENCRYPTION_PASSPHRASE:?Set BACKUP_ENCRYPTION_PASSPHRASE}
+    volumes:
+      - ${BACKUP_HOST_DIR:?Set BACKUP_HOST_DIR}:/backups:ro
+    networks:
+      - restore_isolated
+    depends_on:
+      db-restore:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+      - /var/lib/postgresql/data:rw,noexec,nosuid,size=1m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
 networks:
   restore_isolated:
     internal: true
