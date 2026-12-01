@@ -34,6 +34,7 @@ services:
       BACKUP_ENCRYPTION_PASSPHRASE: ${BACKUP_ENCRYPTION_PASSPHRASE:?Set BACKUP_ENCRYPTION_PASSPHRASE}
     volumes:
       - ${BACKUP_HOST_DIR:?Set BACKUP_HOST_DIR}:/backups:ro
+      - ${BACKUP_HOST_DIR:?Set BACKUP_HOST_DIR}/logs:/reports
     networks:
       - restore_isolated
     depends_on:

@@ -6,6 +6,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/goglobal-restore
-COPY restore.py ./restore.py
+
+COPY restore.py restore_audit.py ./
 
 ENTRYPOINT ["python3", "/opt/goglobal-restore/restore.py"]

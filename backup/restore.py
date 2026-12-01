@@ -215,30 +215,15 @@ def main():
             dump,
         ])
 
-    print(json.dumps({
-        "event": "restore.technical_succeeded",
+    return {
         "manifest": args.manifest,
         "users": int(sql("SELECT count(*) FROM accounts_user")),
         "tasks": int(sql("SELECT count(*) FROM exchange_personaltask")),
-        "released": False,
-    }, ensure_ascii=False))
+    }
 
 
 if __name__ == "__main__":
-    os.umask(0o077)
-    try:
-        main()
-    except Exception as exc:
-        reason = (
-            str(exc) if isinstance(exc, ValueError)
-            else type(exc).__name__
-        )
-        if not re.fullmatch(r"[a-zA-Z0-9_]+", reason):
-            reason = "invalid_backup_or_configuration"
+    from restore_audit import audited_main
 
-        print(json.dumps({
-            "event": "restore.failed",
-            "reason": reason,
-            "released": False,
-        }))
-        raise SystemExit(1)
+    os.umask(0o077)
+    raise SystemExit(audited_main(main))
