@@ -261,67 +261,46 @@ def tasks_for_participation(user, participation):
 
 
 def change_route(user, participation, new_route):
-    """Смена маршрута участия.
-
-    Задачи привязаны к пунктам чек-листа КОНКРЕТНОГО маршрута, поэтому
-    при смене маршрута все неархивные задачи прежнего маршрута
-    архивируются: из списков они исчезают, история и статистика
-    сохраняются, напоминания по ним больше не планируются.
-    """
+    """Сменить маршрут, сохранив архив задач прежнего маршрута."""
     if not can_edit_participation(user, participation):
         raise PermissionDenied_(ui_gettext('Только закреплённый куратор меняет маршрут участия'))
     if new_route.is_archived:
         raise ValueError(ui_gettext('Маршрут в архиве'))
     with transaction.atomic():
-        # перечитываем из БД: вызывающий мог уже изменить объект в памяти,
-        # а нам нужно настоящее прежнее состояние
-        participation = (ExchangeParticipation.objects
-                         .select_for_update().get(pk=participation.pk))
+        participation = ExchangeParticipation.objects.select_for_update().get(pk=participation.pk)
         if new_route.pk == participation.route_id:
             return participation
         participation.route = new_route
-        participation.save(update_fields=["route"])
-        # у задач этого участия пункты всегда прежнего маршрута —
-        # архивируем всё, что не относится к новому
-        participation.tasks.filter(is_archived=False).exclude(
-            item__route=new_route).update(
-                is_archived=True, updated_at=timezone.now())
+        participation.save(update_fields=['route'])
+        archived_ids = list(participation.tasks.filter(is_archived=False).exclude(item__route=new_route).values_list('pk', flat=True))
+        if archived_ids:
+            PersonalTask.objects.filter(pk__in=archived_ids).update(is_archived=True, updated_at=timezone.now())
+    for task_id in archived_ids:
+        recalculate_reminders(task_id)
     return participation
 
 
-def submit_task(user, task, comment=""):
-    """студент отмечает свою задачу выполненной
-    (pending/needs_revision -> awaiting_confirmation).
-
-    Подаётся только собственная неархивная задача текущего этапа.
-    Повторная подача очищает прежнее решение проверяющего
-    (reviewed_by, reviewed_at, review_comment). Просроченная подача
-    допустима и не равна подтверждению.
-    """
+def submit_task(user, task, comment=''):
+    """Подать собственную задачу на проверку."""
     if user.pk != task.participation.student_id:
-        raise PermissionDenied_(
-            ui_gettext('Отметить выполнение может только студент, которому назначена задача'))
+        raise PermissionDenied_(ui_gettext('Отметить выполнение может только студент, которому назначена задача'))
     if not user.profile_complete:
         raise PermissionDenied_(ui_gettext('Сначала заполните анкету в личном кабинете'))
     with transaction.atomic():
-        task = (PersonalTask.objects.select_for_update()
-                .select_related("item", "participation").get(pk=task.pk))
+        task = PersonalTask.objects.select_for_update().select_related('item', 'participation').get(pk=task.pk)
         participation = task.participation
-        if (task.is_archived or participation.is_completed
-                or task.item.stage != participation.current_stage):
+        if task.is_archived or participation.is_completed or task.item.stage != participation.current_stage:
             raise ValueError(ui_gettext('Задача недоступна для подачи'))
         if task.status not in (TaskStatus.PENDING, TaskStatus.NEEDS_REVISION):
             raise ValueError(ui_gettext('Задача уже отправлена на проверку или подтверждена'))
         task.status = TaskStatus.AWAITING_CONFIRMATION
-        task.submission_comment = (comment or "").strip()
+        task.submission_comment = (comment or '').strip()
         task.submitted_at = timezone.now()
-        # повторная подача: прежнее решение полностью очищается
         task.reviewed_by = None
         task.reviewed_at = None
-        task.review_comment = ""
-        task.save(update_fields=[
-            "status", "submission_comment", "submitted_at",
-            "reviewed_by", "reviewed_at", "review_comment", "updated_at"])
+        task.review_comment = ''
+        task.save(update_fields=['status', 'submission_comment', 'submitted_at', 'reviewed_by', 'reviewed_at', 'review_comment', 'updated_at'])
+    recalculate_reminders(task.pk)
     return task
 
 

@@ -1,0 +1,55 @@
+name: goglobal-acceptance
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: goglobal_acceptance
+      POSTGRES_USER: acceptance
+      POSTGRES_PASSWORD: local-acceptance-only
+    volumes:
+      - acceptance_postgres_data:/var/lib/postgresql/data
+    networks:
+      - acceptance
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U acceptance -d goglobal_acceptance"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: "no"
+
+  web:
+    build: .
+    command: python manage.py runserver 0.0.0.0:8000
+    environment:
+      DJANGO_SECRET_KEY: local-acceptance-only-not-for-production
+      DEBUG: "1"
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      SITE_URL: http://127.0.0.1:8001
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: goglobal_acceptance
+      POSTGRES_USER: acceptance
+      POSTGRES_PASSWORD: local-acceptance-only
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+      EMAIL_USE_TLS: "0"
+      EMAIL_USE_SSL: "0"
+      REMINDERS_PLANNING_ENABLED: "1"
+    ports:
+      - "127.0.0.1:8001:8000"
+    networks:
+      - acceptance
+      - frontend
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+networks:
+  frontend:
+    driver: bridge
+  acceptance:
+    internal: true
+
+volumes:
+  acceptance_postgres_data:

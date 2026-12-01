@@ -26,6 +26,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "accounts",
     "exchange",
+    "reminders",
+    "ai.apps.AIConfig",
 ]
 
 MIDDLEWARE = [
@@ -234,3 +236,7 @@ if not 1 <= CONTACT_REVIEW_PERIOD_DAYS <= 3650:
     raise ImproperlyConfigured(
         "CONTACT_REVIEW_PERIOD_DAYS должен быть от 1 до 3650."
     )
+
+REMINDERS_PLANNING_ENABLED = (
+    os.getenv("REMINDERS_PLANNING_ENABLED", "0") == "1"
+)
