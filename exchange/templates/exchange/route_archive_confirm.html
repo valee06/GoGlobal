@@ -1,14 +1,29 @@
 {% extends "auth/base.html" %}
 
-{% block title %}Архивирование маршрута — GoGlobal{% endblock %}
+{% block title %}
+  {% if ui_language == "en" %}
+    Archive exchange route
+  {% else %}
+    Архивирование маршрута
+  {% endif %}
+  — GoGlobal
+{% endblock %}
 
 {% block content %}
 <section class="auth-card" aria-labelledby="archive-heading">
   <h1 id="archive-heading" class="auth-heading">
     {% if has_active_participations %}
-      Архивирование недоступно
+      {% if ui_language == "en" %}
+        Archiving unavailable
+      {% else %}
+        Архивирование недоступно
+      {% endif %}
     {% else %}
-      Архивировать маршрут?
+      {% if ui_language == "en" %}
+        Archive this exchange route?
+      {% else %}
+        Архивировать маршрут?
+      {% endif %}
     {% endif %}
   </h1>
 
@@ -18,33 +33,64 @@
 
   {% if has_active_participations %}
     <div class="form-alert" role="alert">
-      На этом маршруте есть активные участия студентов.
-      Маршрут нельзя архивировать, пока они остаются активными.
+      {% if ui_language == "en" %}
+        Students have active participations on this route.
+        The route cannot be archived while those participations remain active.
+      {% else %}
+        На этом маршруте есть активные участия студентов.
+        Маршрут нельзя архивировать, пока они остаются активными.
+      {% endif %}
     </div>
   {% else %}
     <p class="auth-message">
-      Маршрут будет скрыт из активного списка
-      и станет недоступен для выбора при создании участия.
-      Запись маршрута и его пункты останутся в базе данных.
+      {% if ui_language == "en" %}
+        The route will be hidden from the active list
+        and will no longer be available when creating a participation.
+        The route record and its checklist items will remain in the database.
+      {% else %}
+        Маршрут будет скрыт из активного списка
+        и станет недоступен для выбора при создании участия.
+        Запись маршрута и его пункты останутся в базе данных.
+      {% endif %}
     </p>
 
     <form
       method="post"
-      action="{% url 'exchange:route_archive' route.pk %}"
+      action="{% url 'exchange:route_archive' route.pk %}?lang={{ ui_language|urlencode }}"
     >
       {% csrf_token %}
+
       <button class="primary-button" type="submit">
-        Подтвердить архивирование
+        {% if ui_language == "en" %}
+          Confirm archiving
+        {% else %}
+          Подтвердить архивирование
+        {% endif %}
       </button>
     </form>
   {% endif %}
 
-  <nav class="auth-navigation" aria-label="Навигация">
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
+  >
     <a
       class="secondary-button"
-      href="{% url 'exchange:route_list' %}"
+      href="{% url 'exchange:route_list' %}?lang={{ ui_language|urlencode }}"
     >
-      К списку маршрутов
+      {% if has_active_participations %}
+        {% if ui_language == "en" %}
+          ← Back to exchange routes
+        {% else %}
+          ← К списку маршрутов
+        {% endif %}
+      {% else %}
+        {% if ui_language == "en" %}
+          Cancel
+        {% else %}
+          Отмена
+        {% endif %}
+      {% endif %}
     </a>
   </nav>
 </section>

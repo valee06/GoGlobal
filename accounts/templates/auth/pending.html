@@ -54,15 +54,9 @@
       {% endif %}
     </a>
 
-    <a
-      class="secondary-button"
-      href="{% url 'welcome' %}?lang={{ ui_language|urlencode }}"
-    >
-      {% if pending_english %}
-        Home
-      {% else %}
-        На главную
-      {% endif %}
+
+    <a class="secondary-button" href="{% url 'auth:login' %}?lang={{ ui_language|urlencode }}">
+      {% if pending_english %}Back to log in{% else %}Ко входу{% endif %}
     </a>
   </nav>
 </section>

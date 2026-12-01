@@ -1,6 +1,7 @@
 {% extends "auth/base.html" %}
+{% load i18n %}
 
-{% block title %}Приглашения студентов — GoGlobal{% endblock %}
+{% block title %}{% translate "Приглашения студентов — GoGlobal" %}{% endblock %}
 
 {% block content %}
 <section
@@ -8,13 +9,11 @@
   aria-labelledby="invitations-heading"
 >
   <h1 id="invitations-heading" class="auth-heading">
-    Приглашения студентов
+    {% translate "Приглашения студентов" %}
   </h1>
 
   <p class="auth-message">
-    Создайте код и передайте его студенту.
-    При регистрации студент введёт его в поле «Код куратора».
-    Срок действия кода — 7 дней.
+    {% translate "Создайте код и передайте его студенту. При регистрации студент введёт его в поле «Код куратора». Срок действия кода — 7 дней." %}
   </p>
 
   <form method="post">
@@ -22,7 +21,7 @@
     <input type="hidden" name="action" value="create">
 
     <button class="primary-button" type="submit">
-      Создать код
+      {% translate "Создать код" %}
     </button>
   </form>
 
@@ -30,11 +29,11 @@
     {% for inv in codes %}
       <li class="invitation-item">
         <div class="invitation-details">
-          <span class="field-help">Код приглашения</span>
+          <span class="field-help">{% translate "Код приглашения" %}</span>
           <strong class="invitation-code">{{ inv.code }}</strong>
 
           <p class="invitation-expiry">
-            Действует до
+            {% translate "Действует до" %}
             <time datetime="{{ inv.expires_at|date:'c' }}">
               {{ inv.expires_at|date:"d.m.Y H:i T" }}
             </time>
@@ -42,15 +41,15 @@
 
           {% if inv.is_revoked %}
             <span class="invitation-status status-inactive">
-              Отозван
+              {% translate "Отозван" %}
             </span>
           {% elif inv.expires_at <= now %}
             <span class="invitation-status status-inactive">
-              Срок истёк
+              {% translate "Срок истёк" %}
             </span>
           {% else %}
             <span class="invitation-status status-active">
-              Действует
+              {% translate "Действует" %}
             </span>
           {% endif %}
         </div>
@@ -68,24 +67,23 @@
             <button
               class="secondary-button"
               type="submit"
-              aria-label="Отозвать код {{ inv.code }}"
+              aria-label="{% translate 'Отозвать код' %} {{ inv.code }}"
             >
-              Отозвать
+              {% translate "Отозвать" %}
             </button>
           </form>
         {% endif %}
       </li>
     {% empty %}
       <li class="invitation-empty">
-        Пока нет кодов приглашений.
-        Нажмите «Создать код», чтобы получить первый.
+        {% translate "Пока нет кодов приглашений. Нажмите «Создать код», чтобы получить первый." %}
       </li>
     {% endfor %}
   </ul>
 
-  <nav class="auth-navigation" aria-label="Навигация">
-    <a class="secondary-button" href="{% url 'home' %}">
-      В кабинет
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
+      {% translate "В кабинет" %}
     </a>
   </nav>
 </section>

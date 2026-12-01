@@ -1,21 +1,22 @@
 {% extends "auth/base.html" %}
+{% load i18n %}
 
-{% block title %}Мой Buddy — GoGlobal{% endblock %}
+{% block title %}{% translate "Мой Buddy — GoGlobal" %}{% endblock %}
 
 {% block content %}
 <section class="auth-card catalog-card" aria-labelledby="buddy-heading">
-  <h1 id="buddy-heading" class="auth-heading">Мой Buddy</h1>
+  <h1 id="buddy-heading" class="auth-heading">{% translate "Мой Buddy" %}</h1>
 
   {% if buddy %}
     <dl class="catalog-details">
       <div>
-        <dt>Имя</dt>
+        <dt>{% translate "Имя" %}</dt>
         <dd>{{ buddy.full_name|default:buddy.email }}</dd>
       </div>
       {% if profile %}
         {% if profile.contact_type or profile.contact_value %}
           <div>
-            <dt>Контакт</dt>
+            <dt>{% translate "Контакт" %}</dt>
             <dd>
               {{ profile.contact_type }}{% if profile.contact_type and profile.contact_value %}: {% endif %}{{ profile.contact_value }}
             </dd>
@@ -23,19 +24,19 @@
         {% endif %}
         {% if profile.language %}
           <div>
-            <dt>Язык общения</dt>
+            <dt>{% translate "Язык общения" %}</dt>
             <dd>{{ profile.language }}</dd>
           </div>
         {% endif %}
         {% if profile.responsible_time %}
           <div>
-            <dt>Время ответа</dt>
+            <dt>{% translate "Время ответа" %}</dt>
             <dd>{{ profile.responsible_time }}</dd>
           </div>
         {% endif %}
         {% if profile.role_boundaries %}
           <div>
-            <dt>Границы роли</dt>
+            <dt>{% translate "Границы роли" %}</dt>
             <dd>{{ profile.role_boundaries }}</dd>
           </div>
         {% endif %}
@@ -43,8 +44,7 @@
     </dl>
 
     <p class="auth-message">
-      Связь с buddy проходит во внешнем канале — контакт выше можно
-      скопировать. Внутреннего чата в системе нет.
+      {% translate "Связь с buddy проходит во внешнем канале — контакт выше можно скопировать. Внутреннего чата в системе нет." %}
     </p>
   {% else %}
     <p class="auth-message">{{ reason }}</p>
@@ -52,23 +52,23 @@
     {% if curator %}
       <dl class="catalog-details">
         <div>
-          <dt>Ваш куратор</dt>
+          <dt>{% translate "Ваш куратор" %}</dt>
           <dd>{{ curator.full_name|default:curator.email }}</dd>
         </div>
         <div>
-          <dt>Почта куратора</dt>
+          <dt>{% translate "Почта куратора" %}</dt>
           <dd>{{ curator.email }}</dd>
         </div>
       </dl>
     {% endif %}
   {% endif %}
 
-  <nav class="auth-navigation" aria-label="Навигация">
-    <a class="secondary-button" href="{% url 'exchange:my_tasks' %}">
-      Мои задачи
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a class="secondary-button" href="{% url 'exchange:my_tasks' %}?lang={{ ui_language|urlencode }}">
+      {% translate "Мои задачи" %}
     </a>
-    <a class="secondary-button" href="{% url 'home' %}">
-      В кабинет
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
+      {% translate "В кабинет" %}
     </a>
   </nav>
 </section>

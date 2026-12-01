@@ -1,32 +1,116 @@
 {% extends "auth/base.html" %}
+{% load i18n %}
 
-{% block title %}Правила помощи — {{ route.name }} — GoGlobal{% endblock %}
+{% block title %}{% translate "Правила помощи —" %} {{ route.name }} — GoGlobal{% endblock %}
 
 {% block content %}
-<h1>Правила помощи — {{ route.name }}</h1>
-{% include "exchange/_messages.html" %}
+<section class="auth-card catalog-card" aria-labelledby="routing-heading">
+  <h1 id="routing-heading" class="auth-heading">
+    {% translate "Правила помощи" %}
+  </h1>
 
-<p><a href="{% url 'exchange:routing_create' route.pk %}">Добавить правило</a></p>
+  {% include "exchange/_messages.html" %}
 
-{% for routing in routings %}
-  <hr>
-  <h2>{{ routing.category.name }} (приоритет {{ routing.priority }})</h2>
-  <p>Первые действия: {{ routing.first_steps|default:"—" }}</p>
-  <p>Контакт: {% if routing.contact %}{{ routing.contact.name }}{% else %}резервный (куратор){% endif %}</p>
-  <p>Статус: {% if routing.is_archived %}в архиве{% else %}действует{% endif %}</p>
-  {% if not routing.is_archived %}
-    <form method="post" action="{% url 'exchange:routing_archive' routing.pk %}">
-      {% csrf_token %}
-      <button type="submit">В архив</button>
-    </form>
-  {% endif %}
-{% empty %}
-  <p>Правил пока нет.</p>
-{% endfor %}
+  <p class="auth-message">
+    {% translate "Маршрут:" %} <strong>{{ route.name }}</strong>{% translate ". Свяжите категории вопросов с первыми действиями и контактами ответственных. Меньшее число приоритета отображается раньше." %}
+  </p>
 
-<hr>
-<p>
-  <a href="{% url 'exchange:route_detail' route.pk %}">К маршруту</a> |
-  <a href="{% url 'home' %}">В кабинет</a>
-</p>
+  <a
+    class="secondary-button"
+    href="{% url 'exchange:routing_create' route.pk %}?lang={{ ui_language|urlencode }}"
+  >
+    {% translate "Добавить правило" %}
+  </a>
+
+  <ul class="catalog-list">
+    {% for routing in routings %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ routing.category.name }}</h2>
+
+        <p>
+          {% if routing.is_archived %}
+            <span class="instruction-status instruction-status--archived">
+              {% translate "В архиве" %}
+            </span>
+          {% else %}
+            <span class="instruction-status instruction-status--published">
+              {% translate "Правило активно" %}
+            </span>
+          {% endif %}
+        </p>
+
+        <dl class="catalog-details">
+          <div>
+            <dt>{% translate "Приоритет" %}</dt>
+            <dd>{{ routing.priority }}</dd>
+          </div>
+
+          <div>
+            <dt>{% translate "Первые действия" %}</dt>
+            <dd>
+              {% if routing.first_steps %}{{ routing.first_steps|linebreaksbr }}{% else %}{% translate "Не указаны" %}{% endif %}
+            </dd>
+          </div>
+
+          <div>
+            <dt>{% translate "Контакт" %}</dt>
+            <dd>
+              {% if routing.contact %}
+                {{ routing.contact.name }}
+              {% else %}
+                {% translate "Отдельный контакт не выбран" %}
+              {% endif %}
+            </dd>
+          </div>
+        </dl>
+
+        {% if not routing.is_archived %}
+          <form
+            method="post"
+            action="{% url 'exchange:routing_archive' routing.pk %}?lang={{ ui_language|urlencode }}"
+          >
+            {% csrf_token %}
+            <button class="secondary-button" type="submit">
+              {% translate "В архив" %}
+            </button>
+          </form>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <p class="catalog-name">{% translate "Правил пока нет" %}</p>
+        <p>
+          {% translate "Добавьте категорию, первые действия и контакт для этого маршрута." %}
+        </p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:category_list' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% translate "Категории помощи" %}
+    </a>
+
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:contact_list' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% translate "Контакты ответственных" %}
+    </a>
+
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:route_detail' route.pk %}?lang={{ ui_language|urlencode }}"
+    >
+      {% translate "К маршруту" %}
+    </a>
+
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
+      {% translate "В кабинет" %}
+    </a>
+  </nav>
+</section>
 {% endblock %}
