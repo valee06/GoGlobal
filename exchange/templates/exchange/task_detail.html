@@ -1,4 +1,5 @@
 {% extends "auth/base.html" %}
+{% load tz %}
 {% load static %}
 
 {% block title %}{{ task.item.title }} — GoGlobal{% endblock %}
@@ -78,7 +79,7 @@
       </dt>
       <dd>
         {% if task.due_at %}
-          {{ task.due_at|date:"d.m.Y H:i" }}
+          {{ task.due_at|timezone:display_tz|date:"d.m.Y H:i" }} ({{ display_tz }})
         {% elif ui_language == "en" %}
           Not set
         {% else %}
@@ -107,7 +108,7 @@
             Отправлено на проверку
           {% endif %}
         </dt>
-        <dd>{{ task.submitted_at|date:"d.m.Y H:i" }}</dd>
+        <dd>{{ task.submitted_at|timezone:display_tz|date:"d.m.Y H:i" }} ({{ display_tz }})</dd>
       </div>
 
       {% if task.submission_comment %}
@@ -144,7 +145,7 @@
             Дата проверки
           {% endif %}
         </dt>
-        <dd>{{ task.reviewed_at|date:"d.m.Y H:i" }}</dd>
+        <dd>{{ task.reviewed_at|timezone:display_tz|date:"d.m.Y H:i" }} ({{ display_tz }})</dd>
       </div>
 
       {% if task.review_comment %}

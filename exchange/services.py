@@ -13,6 +13,7 @@ from .permissions import (can_assign_item, can_edit_participation,
                           can_view_participation, is_active_buddy,
                           is_responsible_for_task)
 from .reminders import recalculate_reminders
+from .timezones import task_zoneinfo
 
 class PermissionDenied_(Exception):
     pass
@@ -233,7 +234,8 @@ def set_task_deadline(user, task, due_at):
     recalculate_reminders(task.pk)
     # уведомление — строго после сохранения; сбой почты не откатывает срок, а отражается в аудите
     try:
-        result = send_deadline_changed(task)
+        result = send_deadline_changed(
+            task, display_tz=task_zoneinfo(task))
     except Exception:
         result = None
     if result is not MailResult.ACCEPTED:
