@@ -1,0 +1,92 @@
+{% load i18n %}
+<nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+  {% with page=request.resolver_match.url_name ns=request.resolver_match.namespace %}
+    {% if user.is_authenticated %}
+      {% url 'home' as back_url %}
+      {% translate '← В кабинет' as back_label %}
+    {% else %}
+      {% url 'auth:login' as back_url %}
+      {% translate '← Ко входу' as back_label %}
+    {% endif %}
+
+    {% if ns == 'exchange' %}
+      {% if page == 'university_create' or page == 'university_edit' %}
+        {% url 'exchange:university_list' as back_url %}
+        {% translate '← К списку вузов' as back_label %}
+      {% elif page == 'route_create' or page == 'route_edit' %}
+        {% url 'exchange:route_list' as back_url %}
+        {% translate '← К списку маршрутов' as back_label %}
+      {% elif page == 'participation_create' or page == 'participation_edit' or page == 'assign_buddy' %}
+        {% url 'exchange:student_list' as back_url %}
+        {% translate '← К списку студентов' as back_label %}
+      {% elif checklist_route %}
+        {% url 'exchange:route_detail' checklist_route.pk as back_url %}
+        {% translate '← К чек-листу маршрута' as back_label %}
+      {% elif page == 'item_create' %}
+        {% url 'exchange:route_detail' request.resolver_match.kwargs.route_pk as back_url %}
+        {% translate '← К чек-листу маршрута' as back_label %}
+      {% elif deadline_task %}
+        {% url 'exchange:task_detail' deadline_task.pk as back_url %}
+        {% translate '← К задаче' as back_label %}
+      {% elif page == 'task_deadline' %}
+        {% url 'exchange:task_detail' request.resolver_match.kwargs.pk as back_url %}
+        {% translate '← К задаче' as back_label %}
+      {% elif is_instruction_form or page == 'instruction_create' or page == 'instruction_edit' %}
+        {% url 'exchange:instruction_list' as back_url %}
+        {% translate '← К списку инструкций' as back_label %}
+      {% elif page == 'category_create' or page == 'category_edit' %}
+        {% url 'exchange:category_list' as back_url %}
+        {% translate '← К категориям помощи' as back_label %}
+      {% elif page == 'contact_create' or page == 'contact_edit' %}
+        {% url 'exchange:contact_list' as back_url %}
+        {% translate '← К контактам ответственных' as back_label %}
+      {% elif help_routing_route %}
+        {% url 'exchange:routing_list' help_routing_route.pk as back_url %}
+        {% translate '← К правилам помощи' as back_label %}
+      {% elif page == 'routing_create' %}
+        {% url 'exchange:routing_list' request.resolver_match.kwargs.route_pk as back_url %}
+        {% translate '← К правилам помощи' as back_label %}
+      {% elif task_participation %}
+        {% url 'exchange:participation_tasks' task_participation.pk as back_url %}
+        {% translate '← К задачам студента' as back_label %}
+      {% elif page == 'task_assign' %}
+        {% url 'exchange:participation_tasks' request.resolver_match.kwargs.participation_pk as back_url %}
+        {% translate '← К задачам студента' as back_label %}
+      {% endif %}
+    {% elif page == 'register_staff' or page == 'register_student' %}
+      {% url 'auth:choose_role' mode='register' as back_url %}
+      {% translate '← К выбору роли' as back_label %}
+    {% elif page == 'login' %}
+      {% url 'auth:choose_role' mode='login' as back_url %}
+      {% translate '← К выбору роли' as back_label %}
+    {% elif page == 'reset_verify' or page == 'reset_confirm' %}
+      {% url 'auth:reset_request' as back_url %}
+      {% translate '← К вводу почты' as back_label %}
+    {% elif page == 'reset_request' or page == 'verify_email' %}
+      {% url 'auth:login' as back_url %}
+      {% translate '← Ко входу' as back_label %}
+    {% endif %}
+
+    {% if page == 'login' %}
+      <a href="{% url 'auth:reset_request' %}?lang={{ ui_language|urlencode }}">
+        {% translate 'Я не помню пароль' %}
+      </a>
+    {% endif %}
+
+    {% if page == 'profile_student' and not user.profile_complete %}
+      <p class="field-help">
+        {% translate 'Заполните анкету, чтобы перейти в личный кабинет.' %}
+      </p>
+    {% else %}
+      <a class="secondary-button" href="{{ back_url }}?lang={{ ui_language|urlencode }}">
+        {{ back_label }}
+      </a>
+    {% endif %}
+
+    {% if page == 'reset_verify' or page == 'reset_confirm' %}
+      <p class="field-help">
+        {% translate 'Чтобы запросить новый код, вернитесь к форме ввода почты.' %}
+      </p>
+    {% endif %}
+  {% endwith %}
+</nav>

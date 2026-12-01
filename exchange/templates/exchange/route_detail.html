@@ -10,6 +10,36 @@
 
   {% include "exchange/_messages.html" %}
 
+  {% if can_archive_items %}
+  <nav class="auth-navigation" aria-label="Настройки помощи маршрута">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:routing_list' route.pk %}"
+    >
+      {% if ui_language == "en" %}
+        Help routing
+      {% else %}
+        Настроить помощь
+      {% endif %}
+    </a>
+  </nav>
+{% endif %}
+
+  {% if can_archive_items %}
+  <nav class="auth-navigation">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:instruction_create' route.pk %}"
+    >
+      {% if ui_language == "en" %}
+        Add instruction
+      {% else %}
+        Добавить инструкцию
+      {% endif %}
+    </a>
+  </nav>
+{% endif %}
+
   <dl class="catalog-details">
     <div>
       <dt>
@@ -113,6 +143,7 @@
                 {% else %}
                   Архивировать
                 {% endif %}
+            
               </a>
             {% endif %}
           </nav>

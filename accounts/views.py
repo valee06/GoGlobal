@@ -1,3 +1,4 @@
+from django.utils.translation import gettext as ui_gettext
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -57,9 +58,9 @@ def register_staff(request):
         )
 
     if selected_role == User.Role.CURATOR:
-        heading = "Регистрация куратора"
+        heading = ui_gettext('Регистрация куратора')
     else:
-        heading = "Регистрация buddy"
+        heading = ui_gettext('Регистрация buddy')
 
     if request.method == "POST":
         form = StaffRegistrationForm(
@@ -80,10 +81,9 @@ def register_staff(request):
                     request,
                     "auth/form.html",
                     {
-                        "heading": "Не удалось отправить письмо",
+                        "heading": ui_gettext('Не удалось отправить письмо'),
                         "message": (
-                            "Регистрация сохранена. "
-                            "Попробуйте запросить код позже."
+                            ui_gettext('Регистрация сохранена. Попробуйте запросить код позже.')
                         ),
                     },
                 )
@@ -101,7 +101,7 @@ def register_staff(request):
         {
             "form": form,
             "heading": heading,
-            "button": "Зарегистрироваться",
+            "button": ui_gettext('Зарегистрироваться'),
         },
     )
 
@@ -130,15 +130,15 @@ def register_student(request):
                 _start_verification(request, user)
             except MailSendError:
                 return render(request, "auth/form.html", {
-                    "heading": "Не удалось отправить письмо",
-                    "message": "Регистрация сохранена. Попробуйте запросить код позже.",
+                    "heading": ui_gettext('Не удалось отправить письмо'),
+                    "message": ui_gettext('Регистрация сохранена. Попробуйте запросить код позже.'),
                 })
             return redirect("auth:verify_email")
     else:
         form = StudentRegistrationForm()
     return render(request, "auth/form.html",
-                  {"form": form, "heading": "Регистрация по коду куратора",
-                   "button": "Зарегистрироваться"})
+                  {"form": form, "heading": ui_gettext('Регистрация по коду куратора'),
+                   "button": ui_gettext('Зарегистрироваться')})
 
 
 def _check_code(user, purpose, code_str):
@@ -191,13 +191,13 @@ def verify_email(request):
                     return redirect("auth:pending")
 
                 return redirect("auth:login")
-            form.add_error("code", "Код неверный или больше не действует")
+            form.add_error("code", ui_gettext('Код неверный или больше не действует'))
     else:
         form = EmailCodeForm()
 
     return render(request, "auth/form.html", {
         "form": form,
-        "button": "Подтвердить",
+        "button": ui_gettext('Подтвердить'),
         "heading": _("Подтверждение электронной почты"),
         "message": _(
             "Введите код для адреса %(email)s. "
@@ -283,9 +283,8 @@ def login_view(request):
                     request_id=getattr(request, "event_id", None),
                 )
                 return render(request, "auth/form.html", {
-                    "heading": "Слишком много попыток",
-                    "message": f"Повторите через {settings.LOGIN_LOCK_MINUTES} минут "
-                               f"или восстановите пароль.",
+                    "heading": ui_gettext('Слишком много попыток'),
+                    "message": ui_gettext('Повторите через %(value1)s минут или восстановите пароль.') % {'value1': settings.LOGIN_LOCK_MINUTES},
                 })
 
             user = authenticate(
@@ -350,7 +349,7 @@ def login_view(request):
     return render(
         request,
         "auth/form.html",
-        {"form": form, "heading": "Вход", "button": "Войти"},
+        {"form": form, "heading": ui_gettext('Вход'), "button": ui_gettext('Войти')},
     )
 
 
@@ -579,7 +578,7 @@ def profile_student(request):
     else:
         form = StudentProfileForm(initial={"full_name": user.full_name})
     return render(request, "auth/form.html",
-                  {"form": form, "heading": "Анкета студента", "button": "Сохранить"})
+                  {"form": form, "heading": ui_gettext('Анкета студента'), "button": ui_gettext('Сохранить')})
 
 
 @login_required
@@ -620,8 +619,8 @@ def profile_buddy(request):
         "auth/form.html",
         {
             "form": form,
-            "heading": "My profile" if english else "Профиль buddy",
-            "button": "Save" if english else "Сохранить",
+            "heading": "My profile" if english else ui_gettext('Профиль buddy'),
+            "button": "Save" if english else ui_gettext('Сохранить'),
             "is_buddy_profile": True,
         },
     )
@@ -658,7 +657,7 @@ def pending(request):
             request,
             "Your account has been approved. Log in to continue."
             if english
-            else "Ваш аккаунт одобрен. Войдите, чтобы продолжить.",
+            else ui_gettext('Ваш аккаунт одобрен. Войдите, чтобы продолжить.'),
         )
 
         return redirect("auth:login")
@@ -714,17 +713,17 @@ def entry_page(request, mode="welcome"):
     english = language == "en"
 
     if mode == "login":
-        heading = "Log in as" if english else "Войти как"
+        heading = "Log in as" if english else ui_gettext('Войти как')
     elif mode == "register":
-        heading = "Sign up as" if english else "Зарегистрироваться как"
+        heading = "Sign up as" if english else ui_gettext('Зарегистрироваться как')
     else:
         heading = "GoGlobal"
 
     roles = []
 
     for role, ru_label, en_label in [
-        ("curator", "Куратор", "Curator"),
-        ("student", "Студент", "Student"),
+        ("curator", ui_gettext('Куратор'), "Curator"),
+        ("student", ui_gettext('Студент'), "Student"),
         ("buddy", "Buddy", "Buddy"),
     ]:
         if mode == "login":
