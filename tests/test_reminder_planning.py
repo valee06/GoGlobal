@@ -2,7 +2,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from django.test import TestCase
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import skipUnless
+
+from django.db import connection, connections
+
+from django.core import mail
+from django.test import TransactionTestCase, override_settings
 
 from accounts.models import User
 from exchange.models import (
@@ -15,7 +22,13 @@ from exchange.models import (
     University,
 )
 from reminders.models import Reminder, ReminderStatus
+from reminders.outcomes import DeliveryOutcome, DeliveryResult
 from reminders.planning import recalculate_task
+from reminders.services import (
+    finish_reminder_attempt,
+    reserve_due_reminder,
+    send_due_reminder,
+)
 
 
 UTC = timezone.utc
@@ -29,7 +42,7 @@ class FixedClock:
         return self.value
 
 
-class PlanningTests(TestCase):
+class PlanningTests(TransactionTestCase):
     def setUp(self):
         self.now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
         self.clock = FixedClock(self.now)
@@ -87,6 +100,135 @@ class PlanningTests(TestCase):
             setattr(self.task, name, value)
         self.task.save(update_fields=list(values))
 
+    def test_due_reminder_can_only_be_reserved_once(self):
+        reminder = self.recalculate()
+
+        self.assertIsNone(
+            reserve_due_reminder(
+                reminder.pk, channel_available=True, clock=self.clock
+            )
+        )
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, ReminderStatus.SCHEDULED)
+
+        due_clock = FixedClock(reminder.scheduled_at)
+        attempt_id = reserve_due_reminder(
+            reminder.pk, channel_available=True, clock=due_clock
+        )
+
+        self.assertIsNotNone(attempt_id)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, ReminderStatus.PROCESSING)
+        self.assertEqual(reminder.attempt_id, attempt_id)
+        self.assertGreater(reminder.reserved_until, reminder.scheduled_at)
+
+        self.assertIsNone(
+            reserve_due_reminder(
+                reminder.pk, channel_available=True, clock=due_clock
+            )
+        )
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.attempt_id, attempt_id)
+
+    def test_only_matching_attempt_can_record_delivery_once(self):
+        reminder = self.recalculate()
+        due_clock = FixedClock(reminder.scheduled_at)
+        attempt_id = reserve_due_reminder(
+            reminder.pk, channel_available=True, clock=due_clock
+        )
+        self.assertIsNotNone(attempt_id)
+
+        accepted = DeliveryResult(DeliveryOutcome.SENT)
+        self.assertFalse(finish_reminder_attempt(
+            reminder.pk,
+            attempt_id=uuid.uuid4(),
+            result=accepted,
+            clock=due_clock,
+        ))
+        self.assertTrue(finish_reminder_attempt(
+            reminder.pk,
+            attempt_id=attempt_id,
+            result=accepted,
+            clock=due_clock,
+        ))
+        self.assertFalse(finish_reminder_attempt(
+            reminder.pk,
+            attempt_id=attempt_id,
+            result=DeliveryResult(DeliveryOutcome.DELIVERY_UNKNOWN, "timeout"),
+            clock=due_clock,
+        ))
+
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, ReminderStatus.SENT)
+        self.assertEqual(reminder.sent_at, reminder.scheduled_at)
+        self.assertEqual(reminder.attempt_id, attempt_id)
+        self.assertIsNone(reminder.reserved_until)
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_due_reminder_sends_one_email_to_notification_address(self):
+        self.student.notification_address = "notifications@example.invalid"
+        self.student.save(update_fields=["notification_address"])
+        reminder = self.recalculate()
+        due_clock = FixedClock(reminder.scheduled_at)
+
+        self.assertTrue(send_due_reminder(reminder.pk, clock=due_clock))
+        self.assertFalse(send_due_reminder(reminder.pk, clock=due_clock))
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["notifications@example.invalid"])
+
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, ReminderStatus.SENT)
+        self.assertEqual(reminder.sent_at, reminder.scheduled_at)
+
+    def test_mail_timeout_is_recorded_and_not_retried(self):
+        reminder = self.recalculate()
+        due_clock = FixedClock(reminder.scheduled_at)
+
+        with patch(
+            "reminders.services.send_mail",
+            side_effect=TimeoutError("simulated mail timeout"),
+        ) as send:
+            self.assertTrue(send_due_reminder(reminder.pk, clock=due_clock))
+            self.assertFalse(send_due_reminder(reminder.pk, clock=due_clock))
+
+        send.assert_called_once()
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, ReminderStatus.DELIVERY_UNKNOWN)
+        self.assertEqual(reminder.reason_code, "mail_backend_error")
+        self.assertIsNone(reminder.sent_at)
+        self.assertIsNone(reminder.reserved_until)
+
+    @skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL row locks")
+    def test_concurrent_workers_send_only_once(self):
+        reminder = self.recalculate()
+        reminder_id = reminder.pk
+        due_clock = FixedClock(reminder.scheduled_at)
+        start = Barrier(2)
+
+        def process():
+            try:
+                start.wait(timeout=10)
+                return send_due_reminder(reminder_id, clock=due_clock)
+            finally:
+                connections.close_all()
+
+        with patch("reminders.services.send_mail", return_value=1) as send:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                first = executor.submit(process)
+                second = executor.submit(process)
+                results = [first.result(timeout=15), second.result(timeout=15)]
+
+        self.assertCountEqual(results, [True, False])
+        send.assert_called_once()
+
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, ReminderStatus.SENT)
+        self.assertIsNotNone(reminder.attempt_id)
+        self.assertIsNone(reminder.reserved_until)
+
     def test_creates_schedule_twenty_four_hours_before_deadline(self):
         reminder = self.recalculate()
 
@@ -94,14 +236,8 @@ class PlanningTests(TestCase):
             reminder.scheduled_at,
             self.task.due_at - timedelta(hours=24),
         )
-        self.assertEqual(
-            reminder.source_due_at,
-            self.task.due_at,
-        )
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.SCHEDULED,
-        )
+        self.assertEqual(reminder.source_due_at, self.task.due_at)
+        self.assertEqual(reminder.status, ReminderStatus.SCHEDULED)
 
     def test_repeated_call_does_not_duplicate(self):
         first = self.recalculate()
@@ -112,9 +248,7 @@ class PlanningTests(TestCase):
         self.assertEqual(Reminder.objects.count(), 1)
 
     def test_overdue_deadline_does_not_create_new_now_each_time(self):
-        self.change_task(
-            due_at=self.now - timedelta(days=1)
-        )
+        self.change_task(due_at=self.now - timedelta(days=1))
         first = self.recalculate()
 
         self.assertEqual(first.scheduled_at, self.now)
@@ -149,10 +283,7 @@ class PlanningTests(TestCase):
         self.assertIsNone(self.recalculate())
         reminder.refresh_from_db()
 
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.CANCELLED,
-        )
+        self.assertEqual(reminder.status, ReminderStatus.CANCELLED)
 
     def test_archived_task_cancels_schedule(self):
         reminder = self.recalculate()
@@ -161,10 +292,7 @@ class PlanningTests(TestCase):
         self.assertIsNone(self.recalculate())
         reminder.refresh_from_db()
 
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.CANCELLED,
-        )
+        self.assertEqual(reminder.status, ReminderStatus.CANCELLED)
 
     def test_completed_exchange_cancels_schedule(self):
         reminder = self.recalculate()
@@ -174,10 +302,7 @@ class PlanningTests(TestCase):
         self.assertIsNone(self.recalculate())
         reminder.refresh_from_db()
 
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.CANCELLED,
-        )
+        self.assertEqual(reminder.status, ReminderStatus.CANCELLED)
 
     def test_stage_change_cancels_old_stage_schedule(self):
         reminder = self.recalculate()
@@ -187,23 +312,15 @@ class PlanningTests(TestCase):
         self.assertIsNone(self.recalculate())
         reminder.refresh_from_db()
 
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.CANCELLED,
-        )
+        self.assertEqual(reminder.status, ReminderStatus.CANCELLED)
 
     def test_awaiting_pauses_and_revision_reuses_schedule(self):
         reminder = self.recalculate()
-        self.change_task(
-            status=TaskStatus.AWAITING_CONFIRMATION
-        )
+        self.change_task(status=TaskStatus.AWAITING_CONFIRMATION)
 
         self.assertIsNone(self.recalculate())
         reminder.refresh_from_db()
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.SCHEDULED,
-        )
+        self.assertEqual(reminder.status, ReminderStatus.SCHEDULED)
 
         self.change_task(status=TaskStatus.NEEDS_REVISION)
         resumed = self.recalculate()
@@ -218,10 +335,7 @@ class PlanningTests(TestCase):
         self.assertIsNone(self.recalculate())
         reminder.refresh_from_db()
 
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.CANCELLED,
-        )
+        self.assertEqual(reminder.status, ReminderStatus.CANCELLED)
 
     def test_terminal_outcomes_are_not_automatically_retried(self):
         for status in (
@@ -235,14 +349,11 @@ class PlanningTests(TestCase):
 
                 reminder.status = status
                 reminder.sent_at = (
-                    self.clock.now()
-                    if status == ReminderStatus.SENT
-                    else None
+                    self.clock.now() if status == ReminderStatus.SENT else None
                 )
                 reminder.attempt_id = uuid.uuid4()
                 reminder.reason_code = (
-                    "" if status == ReminderStatus.SENT
-                    else "test_outcome"
+                    "" if status == ReminderStatus.SENT else "test_outcome"
                 )
                 reminder.save()
 
@@ -253,8 +364,7 @@ class PlanningTests(TestCase):
                 self.assertEqual(reminder.status, status)
                 self.assertEqual(Reminder.objects.count(), 1)
 
-                # Удаляем только записи этого тестового сценария.
-                Reminder.objects.all().delete()
+                reminder.delete()
                 self.clock.value = self.now
 
     def test_expired_processing_is_not_reset(self):
@@ -268,24 +378,16 @@ class PlanningTests(TestCase):
         self.assertIsNone(self.recalculate())
 
         reminder.refresh_from_db()
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.PROCESSING,
-        )
+        self.assertEqual(reminder.status, ReminderStatus.PROCESSING)
         self.assertEqual(Reminder.objects.count(), 1)
 
     def test_unavailable_channel_cancels_schedule(self):
         reminder = self.recalculate()
 
-        self.assertIsNone(
-            self.recalculate(channel_available=False)
-        )
+        self.assertIsNone(self.recalculate(channel_available=False))
         reminder.refresh_from_db()
 
-        self.assertEqual(
-            reminder.status,
-            ReminderStatus.CANCELLED,
-        )
+        self.assertEqual(reminder.status, ReminderStatus.CANCELLED)
 
     def test_unverified_email_does_not_schedule(self):
         self.student.email_verified = False
@@ -296,9 +398,7 @@ class PlanningTests(TestCase):
 
     def test_creation_failure_rolls_back_old_schedule_cancellation(self):
         old = self.recalculate()
-        self.change_task(
-            due_at=self.task.due_at + timedelta(days=2)
-        )
+        self.change_task(due_at=self.task.due_at + timedelta(days=2))
 
         with patch(
             "reminders.planning.Reminder.objects.get_or_create",
@@ -308,8 +408,5 @@ class PlanningTests(TestCase):
                 self.recalculate()
 
         old.refresh_from_db()
-        self.assertEqual(
-            old.status,
-            ReminderStatus.SCHEDULED,
-        )
+        self.assertEqual(old.status, ReminderStatus.SCHEDULED)
         self.assertEqual(Reminder.objects.count(), 1)
