@@ -1,0 +1,12 @@
+{
+  "branch": "deloisev",
+  "commit": "940b7aeff208e7a7e455fae2036271bdd90b044c",
+  "replaced_files_sha256": {
+    "config/urls.py": "565cb970b5dee01f3f2ecc05452e5ea66e5aeb5e72afd86b8d760d0d5f8dcffe",
+    "accounts/views.py": "3744d84bbc4bd8c81c0680ee38fa84db4deecb8180d4c37310dd22aa345706e9",
+    "accounts/locale/en/LC_MESSAGES/django.mo": "c2c6c34d63dcbce1ccc00eb84c397d370595a14e14881a5b5a0e387c43671753",
+    "accounts/locale/en/LC_MESSAGES/django.po": "c30f574a916215913cb62ac32b6d475c05c6566825587548c8082be484941d9e",
+    "accounts/templates/auth/consent_revoke_confirm.html": "59d679a7858b18123953307bd1e97775f5b00e5e908bd2b8449beaa00a911e57",
+    "accounts/templates/auth/home.html": "5124008ba59e830648bd28c4628fab12a5b1ec762341f947a9d20a3d1c463f2b"
+  }
+}

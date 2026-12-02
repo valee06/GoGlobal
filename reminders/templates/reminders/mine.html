@@ -1,0 +1,44 @@
+{% extends "auth/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Мои напоминания" %} — GoGlobal{% endblock %}
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="reminders-heading">
+  <h1 class="auth-heading" id="reminders-heading">{% translate "Мои напоминания" %}</h1>
+  <p class="auth-message">{% translate "Здесь показаны последние 100 записей планирования и отправки ваших напоминаний." %}</p>
+  <p class="field-help">{% translate "В текущем прототипе автоматическая отправка напоминаний ещё не подключена. Сохранённые настройки и запланированное время не означают отправку сообщения." %}</p>
+  {% if user.consent_revoked_at %}<p class="task-state-message">{% translate "Согласие отозвано. Автоматические напоминания после отзыва недоступны." %}</p>
+  {% elif not planning_enabled %}<p class="task-state-message">{% translate "Планирование напоминаний сейчас выключено. Ниже могут отображаться ранее созданные записи." %}</p>{% endif %}
+  <ul class="catalog-list">
+    {% for reminder in reminders %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ reminder.task.item.title }}</h2>
+        <p>{{ reminder.task.participation.route.name }}</p>
+        <dl class="catalog-details">
+          <div><dt>{% translate "Запланировано на" %}</dt><dd>{{ reminder.scheduled_at|date:"d.m.Y H:i T" }}</dd></div>
+          <div><dt>{% translate "Срок задачи при планировании" %}</dt><dd>{% if reminder.source_due_at %}{{ reminder.source_due_at|date:"d.m.Y H:i T" }}{% else %}—{% endif %}</dd></div>
+          <div><dt>{% translate "Состояние напоминания" %}</dt><dd>
+            {% if reminder.status == "scheduled" %}{% translate "Запланировано" %}
+            {% elif reminder.status == "processing" %}{% translate "Отправка обрабатывается" %}
+            {% elif reminder.status == "sent" %}{% translate "Принято SMTP-сервером" %}
+            {% elif reminder.status == "failed" %}{% translate "Ошибка отправки" %}
+            {% elif reminder.status == "cancelled" %}{% translate "Отменено" %}
+            {% else %}{% translate "Результат отправки неизвестен" %}{% endif %}
+          </dd></div>
+        </dl>
+        {% if reminder.status == "sent" %}<p class="field-help">{% translate "Принятие SMTP-сервером не подтверждает получение или прочтение письма." %}</p>
+        {% elif reminder.status == "delivery_unknown" %}<p class="field-help">{% translate "Нет подтверждённого результата. Автоматическая повторная отправка не выполняется." %}</p>
+        {% elif reminder.status == "scheduled" and reminder.task.status == "awaiting_confirmation" %}<p class="field-help">{% translate "Задача на проверке: отправка напоминания приостановлена." %}</p>{% endif %}
+        {% if not reminder.task.participation.is_completed and reminder.task.item.stage == reminder.task.participation.current_stage %}
+          <nav class="auth-navigation"><a class="secondary-button" href="{% url 'exchange:task_detail' reminder.task.pk %}?lang={{ ui_language|urlencode }}">{% translate "← К задаче" %}</a></nav>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="catalog-empty"><h2 class="catalog-name">{% translate "Напоминаний пока нет" %}</h2><p>{% translate "Напоминания планируются для подходящих задач со сроком. Для задач без срока напоминание не создаётся." %}</p></li>
+    {% endfor %}
+  </ul>
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a class="secondary-button" href="{% url 'profile_student' %}?lang={{ ui_language|urlencode }}">{% translate "Профиль и уведомления" %}</a>
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "← В кабинет" %}</a>
+  </nav>
+</section>
+{% endblock %}

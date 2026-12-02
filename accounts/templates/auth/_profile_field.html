@@ -1,0 +1,9 @@
+{% load i18n %}
+<div class="field-row{% if field.errors %} has-error{% endif %}">
+  <div class="field-main">
+    <label for="{{ field.id_for_label }}">{% translate field.label %}{% if field.field.required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>
+    {{ field }}
+    {% if field.help_text %}<div class="field-help" id="{{ field.auto_id }}_helptext">{% translate field.help_text %}</div>{% endif %}
+  </div>
+  {% if field.errors %}<div class="error-bubble" id="{{ field.auto_id }}_error" role="alert">{{ field.errors }}</div>{% endif %}
+</div>

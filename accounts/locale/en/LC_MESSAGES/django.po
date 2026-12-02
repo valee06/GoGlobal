@@ -1473,3 +1473,138 @@ msgstr "The answer could not be linked to the route materials. Open the instruct
 
 msgid "ИИ не смог подготовить полный ответ с источниками. Используйте инструкции или обратитесь к ответственному."
 msgstr "AI could not prepare a complete answer with sources. Use the instructions or contact the responsible person."
+
+msgid "Адрес доставки"
+msgstr "Delivery address"
+
+msgid "В текущем прототипе автоматическая отправка напоминаний ещё не подключена. Сохранённые настройки и запланированное время не означают отправку сообщения."
+msgstr "Automatic reminder sending is not connected in this prototype yet. Saved settings and a scheduled time do not mean that a message has been sent."
+
+msgid "Вы можете отозвать согласие на обработку персональных данных."
+msgstr "You can withdraw your consent to the processing of your personal data."
+
+msgid "Выбор Telegram сохраняется в профиле. Автоматическая отправка в Telegram пока недоступна."
+msgstr "Your Telegram selection is saved in your profile. Automatic Telegram sending is not available yet."
+
+msgid "Дата отзыва"
+msgstr "Withdrawal date"
+
+msgid "Для email — адрес почты, для Telegram — @username. Пусто — почта аккаунта."
+msgstr "For email, enter an email address; for Telegram, enter @username. Leave blank to use your account email."
+
+msgid "Задача на проверке: отправка напоминания приостановлена."
+msgstr "The task is awaiting review: reminder sending is paused."
+
+msgid "Запланировано"
+msgstr "Scheduled"
+
+msgid "Запланировано на"
+msgstr "Scheduled for"
+
+msgid "Запрос на обезличивание зарегистрирован. Это не означает мгновенного удаления данных."
+msgstr "An anonymization request has been recorded. This does not mean that your data has been deleted immediately."
+
+msgid "Здесь показаны последние 100 записей планирования и отправки ваших напоминаний."
+msgstr "The latest 100 planning and sending records for your reminders are shown here."
+
+msgid "Канал уведомлений"
+msgstr "Notification channel"
+
+msgid "Личные данные"
+msgstr "Personal details"
+
+msgid "Мои напоминания"
+msgstr "My reminders"
+
+msgid "Напоминаний пока нет"
+msgstr "No reminders yet"
+
+msgid "Напоминания планируются для подходящих задач со сроком. Для задач без срока напоминание не создаётся."
+msgstr "Reminders are planned for eligible tasks with a deadline. No reminder is created for a task without a deadline."
+
+msgid "Например Europe/Moscow. Пусто — пояс вуза по этапу задачи."
+msgstr "For example, Europe/Moscow. Leave blank to use the university time zone for the task stage."
+
+msgid "Настройки уведомлений"
+msgstr "Notification settings"
+
+msgid "Неизвестный часовой пояс."
+msgstr "Unknown time zone."
+
+msgid "Нет подтверждённого результата. Автоматическая повторная отправка не выполняется."
+msgstr "The outcome is not confirmed. The message is not resent automatically."
+
+msgid "Отзыв согласия"
+msgstr "Consent withdrawal"
+
+msgid "Отзыв согласия зафиксирован. Запрос на обезличивание зарегистрирован."
+msgstr "Consent withdrawal has been recorded. An anonymization request has been registered."
+
+msgid "Отменено"
+msgstr "Cancelled"
+
+msgid "Отправка обрабатывается"
+msgstr "Sending is being processed"
+
+msgid "Ошибка отправки"
+msgstr "Sending failed"
+
+msgid "Планирование напоминаний сейчас выключено. Ниже могут отображаться ранее созданные записи."
+msgstr "Reminder planning is currently disabled. Previously created records may still appear below."
+
+msgid "Подтвердить отзыв согласия"
+msgstr "Confirm consent withdrawal"
+
+msgid "После отзыва автоматические напоминания станут недоступны. Будет зарегистрирован запрос на обезличивание профиля; сам отзыв не удаляет данные мгновенно."
+msgstr "Automatic reminders will become unavailable after withdrawal. A profile anonymization request will be registered; withdrawing consent does not delete data immediately."
+
+msgid "Почта аккаунта"
+msgstr "Account email"
+
+msgid "Принятие SMTP-сервером не подтверждает получение или прочтение письма."
+msgstr "Acceptance by the SMTP server does not confirm that the message was received or read."
+
+msgid "Принято SMTP-сервером"
+msgstr "Accepted by the SMTP server"
+
+msgid "Профиль и настройки уведомлений сохранены."
+msgstr "Your profile and notification settings have been saved."
+
+msgid "Профиль и уведомления"
+msgstr "Profile and notifications"
+
+msgid "Прочитать текст согласия"
+msgstr "Read the consent text"
+
+msgid "Результат отправки неизвестен"
+msgstr "Sending outcome unknown"
+
+msgid "Согласие отозвано. Автоматические напоминания после отзыва недоступны."
+msgstr "Consent has been withdrawn. Automatic reminders are unavailable after withdrawal."
+
+msgid "Согласие уже было отозвано."
+msgstr "Consent had already been withdrawn."
+
+msgid "Согласие уже отозвано."
+msgstr "Consent has already been withdrawn."
+
+msgid "Состояние напоминания"
+msgstr "Reminder status"
+
+msgid "Сохранение настроек не отправляет пробное сообщение и не подтверждает доставку."
+msgstr "Saving these settings does not send a test message or confirm delivery."
+
+msgid "Сохраняем…"
+msgstr "Saving…"
+
+msgid "Срок задачи при планировании"
+msgstr "Task deadline at the time of planning"
+
+msgid "Укажите Telegram в виде @username."
+msgstr "Enter your Telegram as @username."
+
+msgid "Укажите имя и фамилию, чтобы получить доступ к задачам обмена."
+msgstr "Enter your full name to access your exchange tasks."
+
+msgid "Часовой пояс для уведомлений"
+msgstr "Notification time zone"
