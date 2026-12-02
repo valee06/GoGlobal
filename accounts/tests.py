@@ -735,7 +735,7 @@ class ConsentRevocationTests(TestCase):
             task=task, status=ReminderStatus.SCHEDULED).exists())
         self.assertTrue(Reminder.objects.filter(
             task=task, status=ReminderStatus.CANCELLED).exists())
-        
+
     def test_anonymize_student_preserves_task_history(self):
         task = self._task_with_reminder()
         task.submission_comment = self.user.email

@@ -1404,7 +1404,7 @@ class InstructionServiceTests(TestCase):
                          verified_at=timezone.now())
         task.refresh_from_db()
         self.assertEqual(task.due_at, due)
-    
+
     def test_ai_knowledge_context_contract(self):
         """контекст для адаптера: строка с источниками и датами."""
         ins = save_instruction(self.curator, None, **self._full())

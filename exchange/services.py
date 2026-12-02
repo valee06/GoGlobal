@@ -530,6 +530,14 @@ def ai_knowledge_context(route, *, now=None):
         size += len(block) + 2  # разделитель между материалами
     return "\n\n".join(parts)
 
+def generate_route_answer(*, route, question, adapter):
+    from ai.budget import generate_with_budget
+
+    return generate_with_budget(
+        adapter=adapter,
+        question=question,
+        context=ai_knowledge_context(route),
+    )
 
 def save_category(user, category=None, *, name, description="",
                   display_order=0, is_active=True):

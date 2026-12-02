@@ -8,6 +8,27 @@ from .models import Reminder, ReminderStatus
 from .scheduling import as_utc, calculate_scheduled_at
 
 
+def task_is_eligible(task, *, channel_available):
+    participation = task.participation
+    student = participation.student
+
+    return (
+        not task.is_archived
+        and not task.item.is_archived
+        and not participation.is_completed
+        and not participation.route.is_archived
+        and task.item.route_id == participation.route_id
+        and task.item.stage == participation.current_stage
+        and task.due_at is not None
+        and channel_available
+        and bool(student.email.strip())
+        and student.is_active
+        and student.is_approved
+        and student.email_verified
+        and student.consent_revoked_at is None
+    )
+
+
 def recalculate_task(task_id, *, channel_available, clock=None):
     if not isinstance(channel_available, bool):
         raise ValueError("channel_available_must_be_boolean")
@@ -17,11 +38,7 @@ def recalculate_task(task_id, *, channel_available, clock=None):
     with transaction.atomic():
         task = (
             PersonalTask.objects.select_for_update()
-            .select_related(
-                "participation__student",
-                "participation__route",
-                "item",
-            )
+            .select_related("participation__student", "participation__route", "item")
             .get(pk=task_id)
         )
 
@@ -45,49 +62,22 @@ def recalculate_task(task_id, *, channel_available, clock=None):
                     updated_at=now,
                 )
 
-        student = task.participation.student
-
-        base_eligible = (
-            not task.is_archived
-            and not task.item.is_archived
-            and not task.participation.is_completed
-            and not task.participation.route.is_archived
-            and task.item.route_id == task.participation.route_id
-            and task.item.stage == task.participation.current_stage
-            and task.due_at is not None
-            and channel_available
-            and bool(student.email.strip())
-            and student.is_active
-            and student.is_approved
-            and student.email_verified
-            # отозванное согласие = канал доставки недоступен
-            and student.consent_revoked_at is None
-        )
-
-        if not base_eligible:
+        if not task_is_eligible(task, channel_available=channel_available):
             cancel_scheduled()
             return None
 
         if task.status == TaskStatus.AWAITING_CONFIRMATION:
-            # Сохраняем расписание, но отправка приостановлена.
-            # Будущий worker обязан повторно проверять статус задачи.
+            # Сохраняем расписание на время проверки задачи.
             return None
 
-        if task.status not in (
-            TaskStatus.PENDING,
-            TaskStatus.NEEDS_REVISION,
-        ):
+        if task.status not in (TaskStatus.PENDING, TaskStatus.NEEDS_REVISION):
             cancel_scheduled()
             return None
 
         deadline = as_utc(task.due_at)
 
-        # Резервирование могло уже перейти к внешнему вызову.
-        # Не сбрасываем processing и не создаём параллельную попытку.
-        if any(
-            row.status == ReminderStatus.PROCESSING
-            for row in rows
-        ):
+        # У зарезервированной записи уже мог начаться внешний вызов.
+        if any(row.status == ReminderStatus.PROCESSING for row in rows):
             cancel_scheduled()
             return None
 
@@ -97,8 +87,7 @@ def recalculate_task(task_id, *, channel_available, clock=None):
             ReminderStatus.DELIVERY_UNKNOWN,
         }
 
-        # Для прежних записей без source_due_at действуем осторожно:
-        # не создаём автоматическую повторную попытку.
+        # Старые записи без source_due_at тоже блокируют повторную попытку.
         if any(
             row.source_due_at in (None, deadline)
             and row.status in terminal_states
@@ -119,17 +108,11 @@ def recalculate_task(task_id, *, channel_available, clock=None):
         )
 
         if current:
-            # Дедлайн не менялся — сохраняем прежний scheduled_at,
-            # даже если новое значение now уже другое.
             cancel_scheduled(except_id=current.pk)
             return current
 
         cancel_scheduled()
-
-        scheduled = calculate_scheduled_at(
-            deadline,
-            now=now,
-        )
+        scheduled = calculate_scheduled_at(deadline, now=now)
 
         row, created = Reminder.objects.get_or_create(
             task_id=task_id,
@@ -142,8 +125,7 @@ def recalculate_task(task_id, *, channel_available, clock=None):
 
         row.refresh_from_db()
 
-        # Повторно используем только отменённую запись,
-        # по которой ещё не было попытки отправки.
+        # Повторно используем отменённую запись только до первой попытки.
         if (
             row.status == ReminderStatus.CANCELLED
             and row.attempt_id is None

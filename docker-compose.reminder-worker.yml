@@ -1,0 +1,32 @@
+services:
+  reminder-worker:
+    extends:
+      file: docker-compose.acceptance.yml
+      service: web
+
+    # Воркеру нужен доступ к тестовой БД и Mailpit.
+    ports: !reset []
+    networks: !override
+      - acceptance
+
+    environment:
+      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+      EMAIL_HOST: goglobal-delivery-check-mailpit
+      EMAIL_PORT: "1025"
+      EMAIL_HOST_USER: ""
+      EMAIL_HOST_PASSWORD: ""
+      EMAIL_USE_TLS: "0"
+      EMAIL_USE_SSL: "0"
+      EMAIL_TIMEOUT: "5"
+      AI_ENABLED: "0"
+
+    command:
+      - sh
+      - -ec
+      - |
+        while true; do
+          python manage.py send_due_reminders --apply --limit 100
+          sleep 6
+        done
+
+    restart: "no"
