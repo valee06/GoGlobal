@@ -123,3 +123,47 @@ class AIBudgetTests(TransactionTestCase):
         self.adapter.generate.assert_called_once()
         self.budget.refresh_from_db()
         self.assertEqual(self.budget.reserved_requests, 1)
+
+    def test_blank_context_does_not_reserve_or_call_provider(self):
+        for context in ("", " \n\t"):
+            with self.subTest(context=context):
+                result = generate_with_budget(
+                    adapter=self.adapter,
+                    question="Как подготовиться к обмену?",
+                    context=context,
+                )
+                self.assertEqual(result.reason, "no_context")
+
+        self.adapter.generate.assert_not_called()
+        self.assertFalse(AIRequest.objects.exists())
+        self.assertEqual(
+            AIBudget.objects.get(pk="prototype").reserved_requests,
+            0,
+        )
+    def test_route_answer_uses_selected_context_and_reserves_one_request(self):
+        from exchange.services import generate_route_answer
+
+        route = object()
+        question = "Какие документы нужны для обмена?"
+        context = "Источник 1: для обмена нужен паспорт."
+
+        with patch(
+            "exchange.services.ai_knowledge_context", return_value=context
+        ) as select_context:
+            result = generate_route_answer(
+                route=route,
+                question=question,
+                adapter=self.adapter,
+            )
+
+        select_context.assert_called_once_with(route)
+        self.adapter.generate.assert_called_once_with(
+            question=question,
+            context=context,
+        )
+        self.assertEqual(result.reason, "ok")
+        self.assertEqual(AIRequest.objects.count(), 1)
+        self.assertEqual(
+            AIBudget.objects.get(pk="prototype").reserved_requests,
+            1,
+        )
