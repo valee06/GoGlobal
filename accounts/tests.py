@@ -629,6 +629,27 @@ class StudentNotificationSettingsTests(TestCase):
         response = self._post()
         self.assertEqual(response.status_code, 302)  # fallback на аккаунт/вуз
 
+    @patch("accounts.views.recalculate_student_reminders")
+    def test_notification_change_triggers_recalculation(self, recalculate):
+        response = self._post(notification_timezone="Europe/Moscow")
+
+        self.assertEqual(response.status_code, 302)
+        recalculate.assert_called_once_with(self.user)
+
+    @patch("accounts.views.recalculate_student_reminders")
+    def test_name_change_does_not_trigger_recalculation(self, recalculate):
+        response = self._post(full_name="Новое имя")
+
+        self.assertEqual(response.status_code, 302)
+        recalculate.assert_not_called()
+
+    @patch("accounts.views.recalculate_student_reminders")
+    def test_invalid_settings_do_not_trigger_recalculation(self, recalculate):
+        response = self._post(notification_timezone="Mars/Olympus")
+
+        self.assertEqual(response.status_code, 200)
+        recalculate.assert_not_called()
+
 
 from exchange.models import (
     ChecklistItem,
@@ -687,11 +708,20 @@ class ConsentRevocationTests(TestCase):
         self.assertEqual(event.object_id, str(self.user.pk))
         self.assertEqual(event.result, "success")
 
-    def test_revoke_is_idempotent(self):
+    def test_revoke_schedules_cleanup(self):
+        """Отзыв согласия один раз фиксирует запрос на очистку."""
         self.assertTrue(revoke_consent(self.user, self.user))
         self.assertFalse(revoke_consent(self.user, self.user))
-        self.assertEqual(AuditEvent.objects.filter(
-            operation="privacy.consent_revoke").count(), 1)
+
+        events = AuditEvent.objects.filter(
+            object_type="user",
+            object_id=str(self.user.pk),
+        )
+        event = events.get(operation="privacy.cleanup_scheduled")
+
+        self.assertEqual(event.reason_code, "consent_revoked")
+        self.assertEqual(events.filter(operation="privacy.consent_revoke").count(), 1)
+        self.assertEqual(events.count(), 2)
 
     def test_revoke_cancels_scheduled_reminders(self):
         task = self._task_with_reminder()

@@ -74,7 +74,8 @@ def advance_stage(user, participation):
     return change_stage(user, participation, participation.current_stage + 1)
 
 def complete_exchange(user, participation):
-    """Завершение обмена. обезличивание — отдельная карточка."""
+    """Завершение обмена. Обезличивание — отдельная карточка;
+    здесь участие ставится в очередь на очистку (privacy.cleanup_scheduled)."""
     if not can_edit_participation(user, participation):
         raise PermissionDenied_(ui_gettext('Нет права завершать это участие'))
     with transaction.atomic():
@@ -90,6 +91,15 @@ def complete_exchange(user, participation):
         if archived_ids:
             PersonalTask.objects.filter(id__in=archived_ids).update(
                 is_archived=True, updated_at=timezone.now())
+        # завершение запускает обезличивание - фиксируем
+        # постановку в очередь с минимальными идентификаторами
+        record_domain_event(
+            operation="privacy.cleanup_scheduled",
+            object_type="participation",
+            result="success", actor_id=user.id,
+            object_id=participation.pk,
+            reason_code="exchange_completed",
+        )
     # напоминания по архивным задачам отменяются; сбой планировщика
     # не откатывает завершение обмена
     for task_id in archived_ids:

@@ -16,6 +16,7 @@ from .forms import (BuddyProfileForm, EmailCodeForm, LoginForm,
                     StudentProfileForm, StudentRegistrationForm)
 from .models import BuddyProfile, OneTimeCode, User, Invitation, StudentProfile
 from .services import (kill_user_sessions, login_locked,
+                       recalculate_student_reminders,
                        register_login_failure, reset_login_failures,
                        revoke_consent)
 
@@ -566,30 +567,47 @@ def reset_confirm(request):
 
 @login_required
 def profile_student(request):
-    """анкета студента. Чужие/системные поля формой не принимаются."""
+    """Анкета студента."""
     user = request.user
     if user.role != User.Role.STUDENT:
         return redirect("home")
-    if request.method == "POST":
-        form = StudentProfileForm(request.POST)
-        if form.is_valid():
-            user.full_name = form.cleaned_data["full_name"]
-            user.notification_channel = form.cleaned_data["notification_channel"]
-            user.notification_address = form.cleaned_data["notification_address"]
-            user.notification_timezone = form.cleaned_data["notification_timezone"]
-            user.save(update_fields=[
-                "full_name", "notification_channel",
-                "notification_address", "notification_timezone"])
-            return redirect("home")
-    else:
-        form = StudentProfileForm(initial={
-            "full_name": user.full_name,
-            "notification_channel": user.notification_channel,
-            "notification_address": user.notification_address,
-            "notification_timezone": user.notification_timezone,
-        })
-    return render(request, "auth/form.html",
-                  {"form": form, "heading": ui_gettext('Анкета студента'), "button": ui_gettext('Сохранить')})
+
+    initial = {
+        "full_name": user.full_name,
+        "notification_channel": user.notification_channel,
+        "notification_address": user.notification_address,
+        "notification_timezone": user.notification_timezone,
+    }
+    form = StudentProfileForm(
+        request.POST if request.method == "POST" else None,
+        initial=initial,
+    )
+
+    if request.method == "POST" and form.is_valid():
+        user.full_name = form.cleaned_data["full_name"]
+        user.notification_channel = form.cleaned_data["notification_channel"]
+        user.notification_address = form.cleaned_data["notification_address"]
+        user.notification_timezone = form.cleaned_data["notification_timezone"]
+        user.save(update_fields=[
+            "full_name", "notification_channel",
+            "notification_address", "notification_timezone",
+        ])
+
+        notification_fields = (
+            "notification_channel",
+            "notification_address",
+            "notification_timezone",
+        )
+        if any(field in form.changed_data for field in notification_fields):
+            recalculate_student_reminders(user)
+
+        return redirect("home")
+
+    return render(request, "auth/form.html", {
+        "form": form,
+        "heading": ui_gettext("Анкета студента"),
+        "button": ui_gettext("Сохранить"),
+    })
 
 
 @login_required

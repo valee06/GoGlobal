@@ -5,6 +5,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from .audit import record_domain_event
+from exchange.models import PersonalTask
+from exchange.reminders import recalculate_reminders
 
 
 def kill_user_sessions(user):
@@ -37,6 +39,16 @@ def reset_login_failures(email):
     cache.delete(_key(email))
 
 
+def recalculate_student_reminders(user):
+    task_ids = PersonalTask.objects.filter(
+        participation__student=user,
+        participation__is_completed=False,
+        is_archived=False,
+    ).values_list("id", flat=True)
+
+    for task_id in task_ids:
+        recalculate_reminders(task_id)
+
 def revoke_consent(actor, user):
     """Отзыв согласия на обработку персональных данных.
 
@@ -47,8 +59,6 @@ def revoke_consent(actor, user):
     планировщик считает отозванное согласие отсутствием канала
     доставки. Обезличивание профиля — отдельная процедура.
     """
-    from exchange.models import PersonalTask
-    from exchange.reminders import recalculate_reminders
 
     if user.consent_revoked_at is not None:
         return False
@@ -59,9 +69,10 @@ def revoke_consent(actor, user):
             operation="privacy.consent_revoke", object_type="user",
             result="success", actor_id=actor.id, object_id=str(user.pk),
             reason_code="consent_revoked")
-    task_ids = PersonalTask.objects.filter(
-        participation__student=user, participation__is_completed=False,
-        is_archived=False).values_list("id", flat=True)
-    for task_id in task_ids:
-        recalculate_reminders(task_id)
+        # отзыв запускает обезличивание — постановка в очередь
+        record_domain_event(
+            operation="privacy.cleanup_scheduled", object_type="user",
+            result="success", actor_id=actor.id, object_id=str(user.pk),
+            reason_code="consent_revoked")
+    recalculate_student_reminders(user)
     return True

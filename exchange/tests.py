@@ -1253,6 +1253,21 @@ class StageChangeServiceTests(TestCase):
         self.assertTrue(task_p.is_archived)
         self.assertTrue(task_s.is_archived)
 
+    def test_complete_exchange_schedules_cleanup_once(self):
+        """завершение ставит участие в очередь очистки."""
+        complete_exchange(self.curator, self.p)
+        event = AuditEvent.objects.get(operation="privacy.cleanup_scheduled")
+        self.assertEqual(event.object_type, "participation")
+        self.assertEqual(event.object_id, str(self.p.pk))
+        self.assertEqual(event.reason_code, "exchange_completed")
+        self.assertEqual(event.actor_id, self.curator.id)
+        # повторное завершение невозможно — дублей в журнале не бывает
+        self.p.refresh_from_db()
+        with self.assertRaises(PermissionDenied_):
+            complete_exchange(self.curator, self.p)
+        self.assertEqual(AuditEvent.objects.filter(
+            operation="privacy.cleanup_scheduled").count(), 1)
+
 
 class InstructionServiceTests(TestCase):
     """Черновик/публикация/архив/перепроверка инструкций."""
