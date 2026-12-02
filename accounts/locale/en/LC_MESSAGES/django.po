@@ -1383,3 +1383,93 @@ msgstr "← Back to route checklist"
 
 msgid "← Ко входу"
 msgstr "← Back to log in"
+
+msgid "ИИ-помощник"
+msgstr "AI assistant"
+
+msgid "Ваш вопрос"
+msgstr "Your question"
+
+msgid "Задайте вопрос об обмене по выбранному маршруту. До 2000 символов."
+msgstr "Ask a question about the selected exchange route. Up to 2000 characters."
+
+msgid "Введите вопрос."
+msgstr "Enter a question."
+
+msgid "Вопрос должен содержать не более 2000 символов."
+msgstr "Your question must contain no more than 2000 characters."
+
+msgid "Выберите студента и маршрут, по материалам которого нужен ответ."
+msgstr "Select a student and the route whose materials you want to ask about."
+
+msgid "Задать вопрос"
+msgstr "Ask a question"
+
+msgid "Нет доступных маршрутов"
+msgstr "No routes available"
+
+msgid "Для вопросов по маршруту нужно активное участие в обмене. Его оформляет куратор."
+msgstr "An active exchange participation is required to ask about a route. Your curator creates it."
+
+msgid "Помощник отвечает по актуальным опубликованным инструкциям маршрута. Ответ ИИ может содержать ошибки — сверяйтесь с источниками."
+msgstr "The assistant uses up-to-date published instructions for this route. AI answers may contain errors; check the sources."
+
+msgid "ИИ сейчас выключен или не настроен. Инструкции и контакты помощи доступны ниже."
+msgstr "AI is currently disabled or not configured. Instructions and help contacts are available below."
+
+msgid "Для этого маршрута пока нет актуальных опубликованных материалов для ответа. Обратитесь к куратору."
+msgstr "There are no up-to-date published materials for this route yet. Contact your curator."
+
+msgid "Подготавливаем ответ…"
+msgstr "Preparing your answer…"
+
+msgid "Получить ответ"
+msgstr "Get an answer"
+
+msgid "Ожидаем ответ ИИ. Не отправляйте вопрос повторно."
+msgstr "Waiting for the AI answer. Please do not submit your question again."
+
+msgid "Ответ ИИ"
+msgstr "AI answer"
+
+msgid "Подготовлен"
+msgstr "Prepared at"
+
+msgid "Источники, указанные в ответе"
+msgstr "Sources cited in the answer"
+
+msgid "Помощь и материалы"
+msgstr "Help and materials"
+
+msgid "Открыть инструкции маршрута"
+msgstr "Open route instructions"
+
+msgid "Какие материалы доступны помощнику"
+msgstr "Materials available to the assistant"
+
+msgid "← К моим задачам"
+msgstr "← Back to my tasks"
+
+msgid "← К выбору маршрута"
+msgstr "← Back to route selection"
+
+msgid "Открыть источник"
+msgstr "Open source"
+
+msgid "ИИ-помощник пока выключен. Используйте инструкции или обратитесь к ответственному."
+msgstr "The AI assistant is disabled. Use the instructions or contact the responsible person."
+
+msgid "ИИ-помощник пока недоступен. Используйте инструкции или обратитесь к ответственному."
+msgstr "The AI assistant is currently unavailable. Use the instructions or contact the responsible person."
+
+msgid "Достигнут лимит запросов к ИИ. Используйте инструкции или обратитесь к ответственному."
+msgstr "The AI request limit has been reached. Use the instructions or contact the responsible person."
+
+msgid "Не удалось получить ответ от ИИ. Попробуйте позже или обратитесь к ответственному."
+msgstr "An AI answer could not be retrieved. Try again later or contact the responsible person."
+
+msgid "Не удалось связать ответ с материалами маршрута. Вместо неподтверждённого ответа откройте инструкции или обратитесь к ответственному."
+msgstr "The answer could not be linked to the route materials. Open the instructions or contact the responsible person for reliable information."
+
+msgid "ИИ не смог подготовить полный ответ с источниками. Используйте инструкции или обратитесь к ответственному."
+msgstr "AI could not prepare a complete answer with sources. Use the instructions or contact the responsible person."
