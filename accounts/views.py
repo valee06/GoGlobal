@@ -16,7 +16,9 @@ from .forms import (BuddyProfileForm, EmailCodeForm, LoginForm,
                     StudentProfileForm, StudentRegistrationForm)
 from .models import BuddyProfile, OneTimeCode, User, Invitation, StudentProfile
 from .services import (kill_user_sessions, login_locked,
-                       register_login_failure, reset_login_failures)
+                       recalculate_student_reminders,
+                       register_login_failure, reset_login_failures,
+                       revoke_consent)
 
 from django.contrib import messages
 from .codes import (
@@ -565,20 +567,47 @@ def reset_confirm(request):
 
 @login_required
 def profile_student(request):
-    """анкета студента. Чужие/системные поля формой не принимаются."""
+    """Анкета студента."""
     user = request.user
     if user.role != User.Role.STUDENT:
         return redirect("home")
-    if request.method == "POST":
-        form = StudentProfileForm(request.POST)
-        if form.is_valid():
-            user.full_name = form.cleaned_data["full_name"]
-            user.save(update_fields=["full_name"])
-            return redirect("home")
-    else:
-        form = StudentProfileForm(initial={"full_name": user.full_name})
-    return render(request, "auth/form.html",
-                  {"form": form, "heading": ui_gettext('Анкета студента'), "button": ui_gettext('Сохранить')})
+
+    initial = {
+        "full_name": user.full_name,
+        "notification_channel": user.notification_channel,
+        "notification_address": user.notification_address,
+        "notification_timezone": user.notification_timezone,
+    }
+    form = StudentProfileForm(
+        request.POST if request.method == "POST" else None,
+        initial=initial,
+    )
+
+    if request.method == "POST" and form.is_valid():
+        user.full_name = form.cleaned_data["full_name"]
+        user.notification_channel = form.cleaned_data["notification_channel"]
+        user.notification_address = form.cleaned_data["notification_address"]
+        user.notification_timezone = form.cleaned_data["notification_timezone"]
+        user.save(update_fields=[
+            "full_name", "notification_channel",
+            "notification_address", "notification_timezone",
+        ])
+
+        notification_fields = (
+            "notification_channel",
+            "notification_address",
+            "notification_timezone",
+        )
+        if any(field in form.changed_data for field in notification_fields):
+            recalculate_student_reminders(user)
+
+        return redirect("home")
+
+    return render(request, "auth/form.html", {
+        "form": form,
+        "heading": ui_gettext("Анкета студента"),
+        "button": ui_gettext("Сохранить"),
+    })
 
 
 @login_required
@@ -763,3 +792,17 @@ def entry_page(request, mode="welcome"):
 
 def personal_data_consent(request):
     return render(request, "auth/personal_data_consent.html")
+
+
+@login_required
+def consent_revoke(request):
+    """Отзыв согласия на обработку персональных данных.
+
+    GET — страница подтверждения, POST — сам отзыв. Отзыв останавливает
+    все будущие отправки уведомлений; обезличивание профиля выполняется
+    отдельной процедурой по расписанию.
+    """
+    if request.method == "POST":
+        revoke_consent(request.user, request.user)
+        return redirect("home")
+    return render(request, "auth/consent_revoke_confirm.html")

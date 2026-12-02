@@ -11,5 +11,6 @@ urlpatterns = [
     path("dashboard/", account_views.home, name="home"),
     path("profile/student/", account_views.profile_student, name="profile_student"),
     path("profile/buddy/", account_views.profile_buddy, name="profile_buddy"),
+    path("profile/consent/revoke/", account_views.consent_revoke, name="consent_revoke"),
     path("exchange/", include("exchange.urls")),
 ]

@@ -74,7 +74,8 @@ def advance_stage(user, participation):
     return change_stage(user, participation, participation.current_stage + 1)
 
 def complete_exchange(user, participation):
-    """Завершение обмена. обезличивание — отдельная карточка."""
+    """Завершение обмена. Обезличивание — отдельная карточка;
+    здесь участие ставится в очередь на очистку (privacy.cleanup_scheduled)."""
     if not can_edit_participation(user, participation):
         raise PermissionDenied_(ui_gettext('Нет права завершать это участие'))
     with transaction.atomic():
@@ -90,6 +91,15 @@ def complete_exchange(user, participation):
         if archived_ids:
             PersonalTask.objects.filter(id__in=archived_ids).update(
                 is_archived=True, updated_at=timezone.now())
+        # завершение запускает обезличивание - фиксируем
+        # постановку в очередь с минимальными идентификаторами
+        record_domain_event(
+            operation="privacy.cleanup_scheduled",
+            object_type="participation",
+            result="success", actor_id=user.id,
+            object_id=participation.pk,
+            reason_code="exchange_completed",
+        )
     # напоминания по архивным задачам отменяются; сбой планировщика
     # не откатывает завершение обмена
     for task_id in archived_ids:
@@ -232,6 +242,15 @@ def set_task_deadline(user, task, due_at):
     # сбой планировщика не откатывает срок
     recalculate_reminders(task.pk)
     # уведомление — строго после сохранения; сбой почты не откатывает срок, а отражается в аудите
+    if not PersonalTask.objects.filter(
+        pk=task.pk,
+        is_archived=False,
+        participation__is_completed=False,
+        participation__student__is_active=True,
+        participation__student__consent_revoked_at__isnull=True,
+        participation__student__anonymized_at__isnull=True,
+    ).exists():
+        return task
     try:
         result = send_deadline_changed(
             task, display_tz=task_zoneinfo(task))
@@ -261,67 +280,46 @@ def tasks_for_participation(user, participation):
 
 
 def change_route(user, participation, new_route):
-    """Смена маршрута участия.
-
-    Задачи привязаны к пунктам чек-листа КОНКРЕТНОГО маршрута, поэтому
-    при смене маршрута все неархивные задачи прежнего маршрута
-    архивируются: из списков они исчезают, история и статистика
-    сохраняются, напоминания по ним больше не планируются.
-    """
+    """Сменить маршрут, сохранив архив задач прежнего маршрута."""
     if not can_edit_participation(user, participation):
         raise PermissionDenied_(ui_gettext('Только закреплённый куратор меняет маршрут участия'))
     if new_route.is_archived:
         raise ValueError(ui_gettext('Маршрут в архиве'))
     with transaction.atomic():
-        # перечитываем из БД: вызывающий мог уже изменить объект в памяти,
-        # а нам нужно настоящее прежнее состояние
-        participation = (ExchangeParticipation.objects
-                         .select_for_update().get(pk=participation.pk))
+        participation = ExchangeParticipation.objects.select_for_update().get(pk=participation.pk)
         if new_route.pk == participation.route_id:
             return participation
         participation.route = new_route
-        participation.save(update_fields=["route"])
-        # у задач этого участия пункты всегда прежнего маршрута —
-        # архивируем всё, что не относится к новому
-        participation.tasks.filter(is_archived=False).exclude(
-            item__route=new_route).update(
-                is_archived=True, updated_at=timezone.now())
+        participation.save(update_fields=['route'])
+        archived_ids = list(participation.tasks.filter(is_archived=False).exclude(item__route=new_route).values_list('pk', flat=True))
+        if archived_ids:
+            PersonalTask.objects.filter(pk__in=archived_ids).update(is_archived=True, updated_at=timezone.now())
+    for task_id in archived_ids:
+        recalculate_reminders(task_id)
     return participation
 
 
-def submit_task(user, task, comment=""):
-    """студент отмечает свою задачу выполненной
-    (pending/needs_revision -> awaiting_confirmation).
-
-    Подаётся только собственная неархивная задача текущего этапа.
-    Повторная подача очищает прежнее решение проверяющего
-    (reviewed_by, reviewed_at, review_comment). Просроченная подача
-    допустима и не равна подтверждению.
-    """
+def submit_task(user, task, comment=''):
+    """Подать собственную задачу на проверку."""
     if user.pk != task.participation.student_id:
-        raise PermissionDenied_(
-            ui_gettext('Отметить выполнение может только студент, которому назначена задача'))
+        raise PermissionDenied_(ui_gettext('Отметить выполнение может только студент, которому назначена задача'))
     if not user.profile_complete:
         raise PermissionDenied_(ui_gettext('Сначала заполните анкету в личном кабинете'))
     with transaction.atomic():
-        task = (PersonalTask.objects.select_for_update()
-                .select_related("item", "participation").get(pk=task.pk))
+        task = PersonalTask.objects.select_for_update().select_related('item', 'participation').get(pk=task.pk)
         participation = task.participation
-        if (task.is_archived or participation.is_completed
-                or task.item.stage != participation.current_stage):
+        if task.is_archived or participation.is_completed or task.item.stage != participation.current_stage:
             raise ValueError(ui_gettext('Задача недоступна для подачи'))
         if task.status not in (TaskStatus.PENDING, TaskStatus.NEEDS_REVISION):
             raise ValueError(ui_gettext('Задача уже отправлена на проверку или подтверждена'))
         task.status = TaskStatus.AWAITING_CONFIRMATION
-        task.submission_comment = (comment or "").strip()
+        task.submission_comment = (comment or '').strip()
         task.submitted_at = timezone.now()
-        # повторная подача: прежнее решение полностью очищается
         task.reviewed_by = None
         task.reviewed_at = None
-        task.review_comment = ""
-        task.save(update_fields=[
-            "status", "submission_comment", "submitted_at",
-            "reviewed_by", "reviewed_at", "review_comment", "updated_at"])
+        task.review_comment = ''
+        task.save(update_fields=['status', 'submission_comment', 'submitted_at', 'reviewed_by', 'reviewed_at', 'review_comment', 'updated_at'])
+    recalculate_reminders(task.pk)
     return task
 
 
@@ -365,8 +363,9 @@ def review_task(user, task, approve, comment=""):
 
 def stage_progress(participation):
     """прогресс по этапам — confirmed этапа / все задачи этапа x 100.
-
-    Архивные задачи учитываются в статистике своего этапа. Отдельно
+    Архивные задачи учитываются в статистике своего этапа. Задачи
+    прежнего маршрута (архивированные при смене маршрута) в статистику
+    не входят: считается ровно то, что видно в списках. Отдельно
     считаются задачи на проверке и просроченные. Пустой этап даёт 0%
     без деления на ноль. Возвращает {stage: {...}} для всех этапов.
     """
@@ -377,6 +376,9 @@ def stage_progress(participation):
     }
     now = timezone.now()
     for task in participation.tasks.select_related("item"):
+        # пункт задачи принадлежит прежнему маршруту — не считаем её
+        if task.item.route_id != participation.route_id:
+            continue
         row = stats[task.item.stage]
         row["total"] += 1
         if task.status == TaskStatus.CONFIRMED:
@@ -497,6 +499,36 @@ def published_instructions(route, *, for_ai=False, now=None):
             days=dj_settings.INSTRUCTION_REVIEW_PERIOD_DAYS)
         qs = qs.filter(verified_at__gt=threshold)
     return qs
+
+# лимит контекста адаптера YandexAdapter.generate
+AI_CONTEXT_MAX_CHARS = 20000
+
+
+def ai_knowledge_context(route, *, now=None):
+    """Материалы базы знаний для AI-адаптера одной строкой.
+
+    Только опубликованные проверенные инструкции маршрута
+    (published_instructions с for_ai=True); каждая — с идентификатором
+    источника и датой проверки, как требует раздел «Ответ ИИ» ТЗ.
+    Материал, не влезающий в лимит адаптера, отбрасывается целиком:
+    обрезанный посередине источник дал бы модели искажённое основание.
+    Пустая база знаний возвращает пустую строку — адаптер ответит
+    no_context, и интерфейс предложит переход к UC-05.
+    """
+    parts = []
+    size = 0
+    instructions = published_instructions(route, for_ai=True,
+                                          now=now).order_by("id")
+    for ins in instructions:
+        block = (f"[{ins.pk}] {ins.title}\n"
+                 f"Источник: {ins.source}\n"
+                 f"Проверено: {ins.verified_at:%d.%m.%Y}\n"
+                 f"{ins.body}")
+        if size + len(block) > AI_CONTEXT_MAX_CHARS:
+            continue  # слишком длинный материал пропускаем целиком
+        parts.append(block)
+        size += len(block) + 2  # разделитель между материалами
+    return "\n\n".join(parts)
 
 
 def save_category(user, category=None, *, name, description="",

@@ -244,8 +244,22 @@ class PersonalTaskTests(TestCase):
         self.assertIn(expected, letter.body)
         self.assertIn(f"/exchange/tasks/{task.pk}/", letter.body)
 
+    def test_deadline_change_skips_email_after_consent_revocation(self):
+        task, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        User.objects.filter(pk=self.student.pk).update(
+            consent_revoked_at=timezone.now(),
+        )
+        new_due = self.future + timedelta(days=3)
+
+        with patch("exchange.services.send_deadline_changed") as send:
+            set_task_deadline(self.curator, task, new_due)
+
+        send.assert_not_called()
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, new_due)
+
     def test_deadline_email_failure_keeps_saved_deadline(self):
-        """Ошибка отправки не откатывает срок и отражается в аудите (FR-17 п. 4)."""
+        """Ошибка отправки не откатывает срок и отражается в аудите."""
         task, _ = assign_task(self.curator, self.p, self.item1, self.future)
         new_due = self.future + timedelta(days=3)
         with patch("exchange.services.send_deadline_changed", side_effect=RuntimeError):
@@ -452,6 +466,25 @@ class RouteChangeTests(TestCase):
         # задача старого маршрута не удалена, а заархивирована
         task = PersonalTask.objects.get()
         self.assertTrue(task.is_archived)
+
+    def test_progress_ignores_previous_route_tasks(self):
+        # сценарий бага: задачи старого маршрута невидимы, но считаются
+        t1, _ = assign_task(self.curator, self.p, self.item_a1)
+        t2, _ = assign_task(self.curator, self.p, self.item_a2)
+        submit_task(self.student, t1)
+        review_task(self.curator, PersonalTask.objects.get(pk=t1.pk), approve=True)
+        submit_task(self.student, t2)
+        review_task(self.curator, PersonalTask.objects.get(pk=t2.pk), approve=True)
+        change_route(self.curator, self.p, self.route_b)
+        self.p.refresh_from_db()
+        t3, _ = assign_task(self.curator, self.p, self.item_b1)
+        submit_task(self.student, t3)
+        review_task(self.curator, PersonalTask.objects.get(pk=t3.pk), approve=True)
+        row = stage_progress(self.p)[Stage.PREPARATION]
+        # видна и должна считаться только задача нового маршрута: 1 из 1
+        self.assertEqual(row["total"], 1)
+        self.assertEqual(row["confirmed"], 1)
+        self.assertEqual(row["percent"], 100)
 
 
 class TaskReactivationTests(TestCase):
@@ -1119,7 +1152,8 @@ from django.test import override_settings
 
 from .models import (HelpRouting, Instruction, InstructionStatus,
                      ProblemCategory, ResponsibleContact)
-from .services import (archive_instruction, change_stage, complete_exchange,
+from .services import (ai_knowledge_context, archive_instruction,
+                       change_stage, complete_exchange,
                        help_entries, mark_contact_verified,
                        mark_instruction_verified, publish_instruction,
                        published_instructions, save_category, save_contact,
@@ -1232,6 +1266,21 @@ class StageChangeServiceTests(TestCase):
         task_s.refresh_from_db()
         self.assertTrue(task_p.is_archived)
         self.assertTrue(task_s.is_archived)
+
+    def test_complete_exchange_schedules_cleanup_once(self):
+        """завершение ставит участие в очередь очистки."""
+        complete_exchange(self.curator, self.p)
+        event = AuditEvent.objects.get(operation="privacy.cleanup_scheduled")
+        self.assertEqual(event.object_type, "participation")
+        self.assertEqual(event.object_id, str(self.p.pk))
+        self.assertEqual(event.reason_code, "exchange_completed")
+        self.assertEqual(event.actor_id, self.curator.id)
+        # повторное завершение невозможно — дублей в журнале не бывает
+        self.p.refresh_from_db()
+        with self.assertRaises(PermissionDenied_):
+            complete_exchange(self.curator, self.p)
+        self.assertEqual(AuditEvent.objects.filter(
+            operation="privacy.cleanup_scheduled").count(), 1)
 
 
 class InstructionServiceTests(TestCase):
@@ -1355,6 +1404,40 @@ class InstructionServiceTests(TestCase):
                          verified_at=timezone.now())
         task.refresh_from_db()
         self.assertEqual(task.due_at, due)
+    
+    def test_ai_knowledge_context_contract(self):
+        """контекст для адаптера: строка с источниками и датами."""
+        ins = save_instruction(self.curator, None, **self._full())
+        publish_instruction(self.curator, ins)
+        stale = save_instruction(self.curator, None, **self._full(
+            title="Старая",
+            verified_at=timezone.now() - timedelta(days=365)))
+        publish_instruction(self.curator, stale)
+        context = ai_knowledge_context(self.route)
+        self.assertIsInstance(context, str)
+        self.assertIn(f"[{ins.pk}]", context)          # id источника
+        self.assertIn("https://uni.example/visa", context)
+        self.assertIn("Проверено:", context)           # дата проверки
+        self.assertIn("Текст", context)                # тело инструкции
+        self.assertNotIn("Старая", context)  # просроченные отсечены
+        self.assertLessEqual(len(context), 20000)      # лимит адаптера
+
+    def test_ai_knowledge_context_empty_route_gives_empty_string(self):
+        self.assertEqual(ai_knowledge_context(self.route), "")
+        # адаптер на пустой контекст отвечает no_context -> UC-05
+
+    def test_ai_knowledge_context_never_truncates_material(self):
+        """слишком длинный материал пропускается целиком."""
+        big = save_instruction(self.curator, None, **self._full(
+            title="Большая", body="x" * 25000))
+        publish_instruction(self.curator, big)
+        small = save_instruction(self.curator, None,
+                                 **self._full(title="Малая"))
+        publish_instruction(self.curator, small)
+        context = ai_knowledge_context(self.route)
+        self.assertIn("Малая", context)
+        self.assertNotIn("Большая", context)
+        self.assertLessEqual(len(context), 20000)
 
 
 class InstructionViewTests(TestCase):

@@ -6,6 +6,7 @@ from django.core.management.base import CommandError
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.contrib.sessions.models import Session
 
 from unittest.mock import patch
 
@@ -576,3 +577,270 @@ class ApprovalRequestNotificationTests(TestCase):
         self.verify_email(user)
 
         self.assertEqual(len(mail.outbox), 0)
+
+
+class StudentNotificationSettingsTests(TestCase):
+    """timezone/email сохраняются только с серверной проверкой."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="s@ex.com", password="Strong1!pass",
+            full_name="Тест", role=User.Role.STUDENT,
+            is_approved=True)
+
+    def _post(self, **overrides):
+        data = {"full_name": "Тест",
+                "notification_channel": "email",
+                "notification_address": "",
+                "notification_timezone": ""}
+        data.update(overrides)
+        self.client.force_login(self.user)
+        return self.client.post("/profile/student/", data)
+
+    def test_saves_valid_settings(self):
+        response = self._post(notification_timezone="Europe/Moscow",
+                              notification_address="notify@ex.com")
+        self.assertEqual(response.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.notification_timezone, "Europe/Moscow")
+        self.assertEqual(self.user.notification_channel, "email")
+        self.assertEqual(self.user.notification_address, "notify@ex.com")
+
+    def test_invalid_timezone_rejected(self):
+        response = self._post(notification_timezone="Mars/Olympus")
+        self.assertEqual(response.status_code, 200)  # форма с ошибкой
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.notification_timezone, "")
+
+    def test_invalid_email_address_rejected(self):
+        response = self._post(notification_address="not-an-email")
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.notification_address, "")
+
+    def test_telegram_requires_handle(self):
+        response = self._post(notification_channel="telegram",
+                              notification_address="https://evil.example")
+        self.assertEqual(response.status_code, 200)
+        response = self._post(notification_channel="telegram",
+                              notification_address="@student_01")
+        self.assertEqual(response.status_code, 302)
+
+    def test_empty_address_and_timezone_allowed(self):
+        response = self._post()
+        self.assertEqual(response.status_code, 302)  # fallback на аккаунт/вуз
+
+    @patch("accounts.views.recalculate_student_reminders")
+    def test_notification_change_triggers_recalculation(self, recalculate):
+        response = self._post(notification_timezone="Europe/Moscow")
+
+        self.assertEqual(response.status_code, 302)
+        recalculate.assert_called_once_with(self.user)
+
+    @patch("accounts.views.recalculate_student_reminders")
+    def test_name_change_does_not_trigger_recalculation(self, recalculate):
+        response = self._post(full_name="Новое имя")
+
+        self.assertEqual(response.status_code, 302)
+        recalculate.assert_not_called()
+
+    @patch("accounts.views.recalculate_student_reminders")
+    def test_invalid_settings_do_not_trigger_recalculation(self, recalculate):
+        response = self._post(notification_timezone="Mars/Olympus")
+
+        self.assertEqual(response.status_code, 200)
+        recalculate.assert_not_called()
+
+
+from exchange.models import (
+    ChecklistItem,
+    ExchangeParticipation,
+    ExchangeRoute,
+    PersonalTask,
+    Stage,
+    University,
+)
+from reminders.models import Reminder, ReminderStatus
+from reminders.planning import recalculate_task
+
+from .services import revoke_consent
+
+from .privacy import anonymize_student
+
+
+class ConsentRevocationTests(TestCase):
+    """отзыв согласия останавливает отправки и журналируется."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="revoke-student@example.com", password="Strong1!pass",
+            full_name="Студент Отзыв", role=User.Role.STUDENT,
+            is_approved=True, email_verified=True,
+            consent_version="1", consented_at=timezone.now())
+        self.curator = User.objects.create_user(
+            email="revoke-curator@example.com", password="Strong1!pass",
+            full_name="Куратор Отзыв", role=User.Role.CURATOR,
+            is_approved=True, email_verified=True)
+
+    def _task_with_reminder(self):
+        """Активная задача студента с запланированным напоминанием."""
+        first = University.objects.create(name="Откуда")
+        second = University.objects.create(name="Куда")
+        route = ExchangeRoute.objects.create(
+            name="Маршрут", from_university=first, to_university=second)
+        participation = ExchangeParticipation.objects.create(
+            student=self.user, curator=self.curator, route=route)
+        item = ChecklistItem.objects.create(
+            route=route, stage=Stage.PREPARATION,
+            title="Паспорт", display_order=1)
+        task = PersonalTask.objects.create(
+            participation=participation, item=item,
+            assigned_by=self.curator,
+            due_at=timezone.now() + timedelta(days=3))
+        recalculate_task(task.pk, channel_available=True)
+        self.assertTrue(Reminder.objects.filter(
+            task=task, status=ReminderStatus.SCHEDULED).exists())
+        return task
+
+    def test_revoke_sets_timestamp_and_audit(self):
+        self.assertTrue(revoke_consent(self.user, self.user))
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.consent_revoked_at)
+        event = AuditEvent.objects.get(operation="privacy.consent_revoke")
+        self.assertEqual(event.object_type, "user")
+        self.assertEqual(event.object_id, str(self.user.pk))
+        self.assertEqual(event.result, "success")
+
+    def test_revoke_schedules_cleanup(self):
+        """Отзыв согласия один раз фиксирует запрос на очистку."""
+        self.assertTrue(revoke_consent(self.user, self.user))
+        self.assertFalse(revoke_consent(self.user, self.user))
+
+        events = AuditEvent.objects.filter(
+            object_type="user",
+            object_id=str(self.user.pk),
+        )
+        event = events.get(operation="privacy.cleanup_scheduled")
+
+        self.assertEqual(event.reason_code, "consent_revoked")
+        self.assertEqual(events.filter(operation="privacy.consent_revoke").count(), 1)
+        self.assertEqual(events.count(), 2)
+
+    def test_revoke_cancels_scheduled_reminders(self):
+        task = self._task_with_reminder()
+        with override_settings(REMINDERS_PLANNING_ENABLED=True):
+            with self.captureOnCommitCallbacks(execute=True):
+                revoke_consent(self.user, self.user)
+        self.assertFalse(Reminder.objects.filter(
+            task=task, status=ReminderStatus.SCHEDULED).exists())
+        self.assertTrue(Reminder.objects.filter(
+            task=task, status=ReminderStatus.CANCELLED).exists())
+        
+    def test_anonymize_student_preserves_task_history(self):
+        task = self._task_with_reminder()
+        task.submission_comment = self.user.email
+        task.review_comment = self.user.full_name
+        task.save(update_fields=["submission_comment", "review_comment"])
+        original_status = task.status
+        original_due_at = task.due_at
+
+        self.client.force_login(self.user)
+        session_key = self.client.session.session_key
+        revoke_consent(self.user, self.user)
+
+        self.assertTrue(anonymize_student(self.user.pk))
+        self.assertFalse(anonymize_student(self.user.pk))
+
+        self.user.refresh_from_db()
+        task.refresh_from_db()
+
+        self.assertIsNotNone(self.user.anonymized_at)
+        self.assertFalse(self.user.is_active)
+        self.assertFalse(self.user.has_usable_password())
+        self.assertEqual(self.user.full_name, "")
+        self.assertTrue(self.user.email.endswith("@example.invalid"))
+        self.assertFalse(Session.objects.filter(session_key=session_key).exists())
+
+        self.assertEqual(task.participation.student_id, self.user.pk)
+        self.assertTrue(task.is_archived)
+        self.assertEqual(task.status, original_status)
+        self.assertEqual(task.due_at, original_due_at)
+        self.assertEqual(task.submission_comment, "")
+        self.assertEqual(task.review_comment, "")
+        self.assertEqual(Reminder.objects.get(task=task).status, ReminderStatus.CANCELLED)
+        self.assertEqual(AuditEvent.objects.filter(
+            operation="privacy.cleanup_done",
+            object_type="user",
+            object_id=str(self.user.pk),
+        ).count(), 1)
+
+    def test_cleanup_students_processes_completed_exchange_once(self):
+        from exchange.services import complete_exchange
+
+        task = self._task_with_reminder()
+        participation = task.participation
+        participation.current_stage = Stage.RETURN
+        participation.save(update_fields=["current_stage"])
+        complete_exchange(self.curator, participation)
+
+        call_command("cleanup_students", stdout=StringIO())
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.anonymized_at)
+
+        call_command("cleanup_students", "--apply", stdout=StringIO())
+        call_command("cleanup_students", "--apply", stdout=StringIO())
+
+        self.user.refresh_from_db()
+        task.refresh_from_db()
+        self.assertIsNotNone(self.user.anonymized_at)
+        self.assertEqual(task.participation_id, participation.pk)
+        self.assertEqual(
+            Reminder.objects.get(task=task).status, ReminderStatus.CANCELLED,
+        )
+        self.assertEqual(AuditEvent.objects.filter(
+            operation="privacy.cleanup_done",
+            object_id=str(self.user.pk),
+        ).count(), 1)
+
+    def test_cleanup_students_replays_without_local_audit(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        revoke_consent(self.user, self.user)
+        exported = StringIO()
+        call_command("cleanup_students", "--export", stdout=exported)
+
+        # Имитируем старую копию, в которой ещё нет записи об отзыве.
+        AuditEvent.objects.filter(
+            object_id=str(self.user.pk),
+        ).delete()
+        User.objects.filter(pk=self.user.pk).update(consent_revoked_at=None)
+
+        with TemporaryDirectory() as directory:
+            journal = Path(directory) / "cleanup.json"
+            journal.write_text(exported.getvalue(), encoding="utf-8")
+            with patch(
+                "accounts.management.commands.cleanup_students.connection",
+            ) as restore_connection:
+                restore_connection.settings_dict = {"NAME": "goglobal_restore"}
+                call_command(
+                    "cleanup_students", "--replay", str(journal), "--apply",
+                    stdout=StringIO(),
+                )
+
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.anonymized_at)
+        self.assertFalse(self.user.has_usable_password())
+
+    def test_revoke_view(self):
+        self.client.force_login(self.user)
+        response = self.client.get("/profile/consent/revoke/")
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post("/profile/consent/revoke/")
+        self.assertEqual(response.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.consent_revoked_at)
+
+    def test_revoke_view_requires_login(self):
+        response = self.client.get("/profile/consent/revoke/")
+        self.assertEqual(response.status_code, 302)

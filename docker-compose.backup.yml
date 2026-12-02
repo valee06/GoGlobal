@@ -1,0 +1,40 @@
+# Include alongside docker-compose.yml; SMTP uses the existing email settings.
+services:
+  db-backup:
+    build:
+      context: ./backup
+      dockerfile: Dockerfile
+      args:
+        PG_MAJOR: ${POSTGRES_MAJOR_VERSION:-17}
+    environment:
+      PGHOST: ${BACKUP_PGHOST:-db}
+      PGPORT: ${BACKUP_PGPORT:-5432}
+      PGDATABASE: ${BACKUP_PGDATABASE:?Set BACKUP_PGDATABASE in .env.backup}
+      PGUSER: ${BACKUP_PGUSER:?Set BACKUP_PGUSER in .env.backup}
+      PGPASSWORD: ${BACKUP_PGPASSWORD:?Set BACKUP_PGPASSWORD in .env.backup}
+      PGSSLMODE: ${BACKUP_PGSSLMODE:-prefer}
+      BACKUP_DIR: /backups
+      BACKUP_ENCRYPTION_PASSPHRASE: ${BACKUP_ENCRYPTION_PASSPHRASE:?Set BACKUP_ENCRYPTION_PASSPHRASE in .env.backup}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+      BACKUP_SCHEDULE_UTC: ${BACKUP_SCHEDULE_UTC:-03:00}
+      BACKUP_RETRY_MINUTES: ${BACKUP_RETRY_MINUTES:-60}
+      BACKUP_ALERT_WEBHOOK_URL: ${BACKUP_ALERT_WEBHOOK_URL:-}
+      BACKUP_SMTP_HOST: ${BACKUP_SMTP_HOST:-${EMAIL_HOST:-}}
+      BACKUP_SMTP_PORT: ${BACKUP_SMTP_PORT:-${EMAIL_PORT:-587}}
+      BACKUP_SMTP_USER: ${BACKUP_SMTP_USER:-${EMAIL_HOST_USER:-}}
+      BACKUP_SMTP_PASSWORD: ${BACKUP_SMTP_PASSWORD:-${EMAIL_HOST_PASSWORD:-}}
+      BACKUP_SMTP_FROM: ${BACKUP_SMTP_FROM:-noreplaygoglobal@yandex.ru}
+      BACKUP_SMTP_TO: ${BACKUP_SMTP_TO:-goglobal.care@yandex.ru}
+      BACKUP_SMTP_USE_TLS: ${BACKUP_SMTP_USE_TLS:-${EMAIL_USE_TLS:-1}}
+      BACKUP_SMTP_USE_SSL: ${BACKUP_SMTP_USE_SSL:-${EMAIL_USE_SSL:-0}}
+    volumes:
+      - ${BACKUP_HOST_DIR:?Set an absolute BACKUP_HOST_DIR outside PostgreSQL data}:/backups
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /var/lib/postgresql/data:rw,noexec,nosuid,size=1m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
