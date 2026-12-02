@@ -2,6 +2,7 @@
 from django.db import transaction
 
 from exchange.models import PersonalTask, TaskStatus
+from exchange.services import lock_personal_task
 
 from .clocks import SystemClock
 from .models import Reminder, ReminderStatus
@@ -36,11 +37,7 @@ def recalculate_task(task_id, *, channel_available, clock=None):
     now = as_utc((clock or SystemClock()).now())
 
     with transaction.atomic():
-        task = (
-            PersonalTask.objects.select_for_update()
-            .select_related("participation__student", "participation__route", "item")
-            .get(pk=task_id)
-        )
+        task = lock_personal_task(task_id)
 
         rows = list(
             Reminder.objects.select_for_update()
