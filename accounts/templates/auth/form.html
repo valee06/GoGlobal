@@ -44,6 +44,20 @@
     <p class="auth-message">{% translate message %}</p>
   {% endif %}
 
+  {% if not form and request.session.pending_verify_user_id %}
+    {% if request.resolver_match.url_name == "register_student" or request.resolver_match.url_name == "register_staff" %}
+      <div class="form-alert" role="alert">
+        <h2 class="catalog-name">{% translate "Подтверждение почты ещё не завершено" %}</h2>
+        <p>{% translate "Не заполняйте регистрацию повторно. Перейдите к подтверждению почты: там можно запросить код ещё раз с учётом времени ожидания." %}</p>
+        <a class="secondary-button" href="{% url 'auth:verify_email' %}?lang={{ ui_language|urlencode }}">{% translate "К подтверждению почты" %}</a>
+      </div>
+    {% endif %}
+  {% endif %}
+
+  {% if request.resolver_match.url_name == "reset_verify" %}
+    <p class="task-state-message">{% translate "Если письмо не пришло, проверьте папку «Спам». Для нового запроса вернитесь к вводу почты; ограничения частоты отправки сохраняются." %}</p>
+  {% endif %}
+
   {% if messages %}
     {% for notice in messages %}
       <div

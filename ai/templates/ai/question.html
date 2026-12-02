@@ -28,7 +28,11 @@
     <p class="field-help" data-ai-wait role="status" hidden>{% translate "Ожидаем ответ ИИ. Не отправляйте вопрос повторно." %}</p>
   </form>
   {% if fallback %}
-    <div class="form-alert" role="status" style="margin-top:24px">{{ fallback }}</div>
+    <section class="form-alert" role="status" aria-labelledby="ai-unavailable-heading" style="margin-top:24px">
+      <h2 class="catalog-name" id="ai-unavailable-heading">{% translate "Ответ сейчас недоступен" %}</h2>
+      <p>{{ fallback }}</p>
+      <p class="field-help">{% translate "Ваш вопрос остался в поле выше. Можно вернуться к нему позже, открыть инструкции или найти ответственного за помощь." %}</p>
+    </section>
   {% endif %}
   {% if answer %}
     <section class="student-progress" aria-labelledby="answer-heading">

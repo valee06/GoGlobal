@@ -1608,3 +1608,24 @@ msgstr "Enter your full name to access your exchange tasks."
 
 msgid "Часовой пояс для уведомлений"
 msgstr "Notification time zone"
+
+msgid "Подтверждение почты ещё не завершено"
+msgstr "Email verification is not complete yet"
+
+msgid "Не заполняйте регистрацию повторно. Перейдите к подтверждению почты: там можно запросить код ещё раз с учётом времени ожидания."
+msgstr "Do not register again. Open email verification to request another code when the waiting period has ended."
+
+msgid "К подтверждению почты"
+msgstr "Continue to email verification"
+
+msgid "Если письмо не пришло, проверьте папку «Спам». Для нового запроса вернитесь к вводу почты; ограничения частоты отправки сохраняются."
+msgstr "If the email has not arrived, check your spam folder. Return to the email entry form to request another code; sending limits still apply."
+
+msgid "Ответ сейчас недоступен"
+msgstr "The answer is currently unavailable"
+
+msgid "Ваш вопрос остался в поле выше. Можно вернуться к нему позже, открыть инструкции или найти ответственного за помощь."
+msgstr "Your question is still in the field above. You can try it again later, read the instructions or find the person responsible for helping you."
+
+msgid "К кому обратиться"
+msgstr "Where to get help"
