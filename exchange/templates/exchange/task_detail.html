@@ -1,5 +1,5 @@
 {% extends "auth/base.html" %}
-{% load tz %}
+{% load tz i18n %}
 {% load static %}
 
 {% block title %}{{ task.item.title }} — GoGlobal{% endblock %}
@@ -79,7 +79,7 @@
       </dt>
       <dd>
         {% if task.due_at %}
-          {{ task.due_at|timezone:display_tz|date:"d.m.Y H:i" }} ({{ display_tz }})
+          {% include "exchange/_task_datetime.html" with value=task.due_at zone=display_tz %}
         {% elif ui_language == "en" %}
           Not set
         {% else %}
@@ -108,7 +108,7 @@
             Отправлено на проверку
           {% endif %}
         </dt>
-        <dd>{{ task.submitted_at|timezone:display_tz|date:"d.m.Y H:i" }} ({{ display_tz }})</dd>
+        <dd>{% include "exchange/_task_datetime.html" with value=task.submitted_at zone=display_tz %}</dd>
       </div>
 
       {% if task.submission_comment %}
@@ -145,7 +145,7 @@
             Дата проверки
           {% endif %}
         </dt>
-        <dd>{{ task.reviewed_at|timezone:display_tz|date:"d.m.Y H:i" }} ({{ display_tz }})</dd>
+        <dd>{% include "exchange/_task_datetime.html" with value=task.reviewed_at zone=display_tz %}</dd>
       </div>
 
       {% if task.review_comment %}
@@ -162,6 +162,8 @@
       {% endif %}
     {% endif %}
   </dl>
+
+  <p class="field-help">{% translate "Сроки показаны в часовом поясе вуза соответствующего этапа задачи." %}</p>
 
   {% if can_submit %}
     <div class="task-action">
@@ -186,7 +188,7 @@
       <form
         class="auth-form"
         method="post"
-        action="{% url 'exchange:task_submit' task.pk %}"
+        action="{% url 'exchange:task_submit' task.pk %}?lang={{ ui_language|urlencode }}"
         novalidate
       >
         {% csrf_token %}
@@ -263,7 +265,7 @@
       <form
         class="auth-form"
         method="post"
-        action="{% url 'exchange:task_review' task.pk %}"
+        action="{% url 'exchange:task_review' task.pk %}?lang={{ ui_language|urlencode }}"
         novalidate
       >
         {% csrf_token %}
@@ -339,7 +341,7 @@
     <div class="auth-navigation">
       <a
         class="secondary-button"
-        href="{% url 'exchange:task_deadline' task.pk %}"
+        href="{% url 'exchange:task_deadline' task.pk %}?lang={{ ui_language|urlencode }}"
       >
         {% if ui_language == "en" %}
           Change deadline
@@ -356,7 +358,7 @@
   >
     <a
       class="secondary-button"
-      href="{% if user.role == 'student' %}{% url 'exchange:my_tasks' %}{% else %}{% url 'exchange:participation_tasks' task.participation.pk %}{% endif %}"
+      href="{% if user.role == 'student' %}{% url 'exchange:my_tasks' %}{% else %}{% url 'exchange:participation_tasks' task.participation.pk %}{% endif %}?lang={{ ui_language|urlencode }}"
     >
       {% if ui_language == "en" %}
         Back to tasks

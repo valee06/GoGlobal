@@ -14,8 +14,9 @@
         <h2 class="catalog-name">{{ reminder.task.item.title }}</h2>
         <p>{{ reminder.task.participation.route.name }}</p>
         <dl class="catalog-details">
-          <div><dt>{% translate "Запланировано на" %}</dt><dd>{{ reminder.scheduled_at|date:"d.m.Y H:i T" }}</dd></div>
-          <div><dt>{% translate "Срок задачи при планировании" %}</dt><dd>{% if reminder.source_due_at %}{{ reminder.source_due_at|date:"d.m.Y H:i T" }}{% else %}—{% endif %}</dd></div>
+          <div><dt>{% translate "Запланировано на" %}</dt><dd>{% include "exchange/_task_datetime.html" with value=reminder.scheduled_at zone=reminder.display_tz %}</dd></div>
+          <div><dt>{% translate "Срок задачи при планировании" %}</dt><dd>{% if reminder.source_due_at %}{% include "exchange/_task_datetime.html" with value=reminder.source_due_at zone=reminder.display_tz %}{% else %}—{% endif %}</dd></div>
+          <div><dt>{% translate "Текущий срок задачи" %}</dt><dd>{% include "exchange/_task_datetime.html" with value=reminder.task.due_at zone=reminder.display_tz %}</dd></div>
           <div><dt>{% translate "Состояние напоминания" %}</dt><dd>
             {% if reminder.status == "scheduled" %}{% translate "Запланировано" %}
             {% elif reminder.status == "processing" %}{% translate "Отправка обрабатывается" %}
@@ -25,10 +26,15 @@
             {% else %}{% translate "Результат отправки неизвестен" %}{% endif %}
           </dd></div>
         </dl>
+        {% if reminder.is_previous_deadline %}
+          <p class="task-state-message">{% translate "Эта запись относится к прежнему сроку. Её статус не описывает напоминание для текущего срока задачи." %}</p>
+        {% elif not reminder.has_deadline_snapshot %}
+          <p class="field-help">{% translate "В этой записи не сохранён исходный срок задачи. Сравнение с текущим сроком недоступно." %}</p>
+        {% endif %}
         {% if reminder.status == "sent" %}<p class="field-help">{% translate "Принятие SMTP-сервером не подтверждает получение или прочтение письма." %}</p>
         {% elif reminder.status == "delivery_unknown" %}<p class="field-help">{% translate "Нет подтверждённого результата. Автоматическая повторная отправка не выполняется." %}</p>
         {% elif reminder.status == "scheduled" and reminder.task.status == "awaiting_confirmation" %}<p class="field-help">{% translate "Задача на проверке: отправка напоминания приостановлена." %}</p>{% endif %}
-        {% if not reminder.task.participation.is_completed and reminder.task.item.stage == reminder.task.participation.current_stage %}
+        {% if not reminder.task.is_archived and not reminder.task.participation.is_completed and reminder.task.item.stage == reminder.task.participation.current_stage %}
           <nav class="auth-navigation"><a class="secondary-button" href="{% url 'exchange:task_detail' reminder.task.pk %}?lang={{ ui_language|urlencode }}">{% translate "← К задаче" %}</a></nav>
         {% endif %}
       </li>

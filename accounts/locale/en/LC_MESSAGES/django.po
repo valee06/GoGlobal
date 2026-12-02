@@ -1629,3 +1629,33 @@ msgstr "Your question is still in the field above. You can try it again later, r
 
 msgid "К кому обратиться"
 msgstr "Where to get help"
+
+msgid "Срок задачи сохранён. В карточке показано актуальное значение."
+msgstr "The task deadline has been saved. The task page shows the current value."
+
+msgid "Новых задач назначено: %(count)s."
+msgstr "New tasks assigned: %(count)s."
+
+msgid "Сроки показаны в часовом поясе вуза соответствующего этапа задачи."
+msgstr "Dates and times use the university time zone for the relevant task stage."
+
+msgid "Текущий сохранённый срок"
+msgstr "Current saved deadline"
+
+msgid "Новое значение ниже применится только после успешного сохранения. При ошибке прежний срок остаётся действующим."
+msgstr "The new value below takes effect only after it is saved successfully. If there is an error, the previous deadline remains in effect."
+
+msgid "Текущий срок задачи"
+msgstr "Current task deadline"
+
+msgid "Эта запись относится к прежнему сроку. Её статус не описывает напоминание для текущего срока задачи."
+msgstr "This record relates to a previous deadline. Its status does not describe a reminder for the current task deadline."
+
+msgid "В этой записи не сохранён исходный срок задачи. Сравнение с текущим сроком недоступно."
+msgstr "This record has no saved original task deadline. It cannot be compared with the current deadline."
+
+msgid "← К моим подопечным"
+msgstr "← Back to my exchange students"
+
+msgid "Не задан"
+msgstr "Not set"

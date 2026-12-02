@@ -1,0 +1,9 @@
+{% load i18n tz %}
+{% if value %}
+  {% with local=value|timezone:zone %}
+    <time datetime="{{ local|date:'c' }}">{{ local|date:"d.m.Y H:i" }}</time>
+    <span>({{ zone }}, UTC{{ local|date:"O" }})</span>
+  {% endwith %}
+{% else %}
+  {% translate "Не задан" %}
+{% endif %}

@@ -7,6 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from accounts.models import User
+from exchange.timezones import task_zoneinfo
 from .models import Reminder
 
 
@@ -28,6 +29,13 @@ def mine(request):
     ).select_related(
         "task__item", "task__participation__route",
     ).order_by("-scheduled_at", "-pk")[:100])
+    for reminder in reminders:
+        reminder.display_tz = task_zoneinfo(reminder.task)
+        reminder.has_deadline_snapshot = reminder.source_due_at is not None
+        reminder.is_previous_deadline = (
+            reminder.has_deadline_snapshot
+            and reminder.source_due_at != reminder.task.due_at
+        )
     return render(request, "reminders/mine.html", {
         "reminders": reminders,
         "planning_enabled": getattr(settings, "REMINDERS_PLANNING_ENABLED", False),

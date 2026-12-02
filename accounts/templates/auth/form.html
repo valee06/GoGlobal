@@ -40,6 +40,14 @@
     {% endif %}
   {% endif %}
 
+  {% if deadline_task %}
+    <section class="student-progress" aria-labelledby="saved-deadline-heading">
+      <h2 class="catalog-name" id="saved-deadline-heading">{% translate "Текущий сохранённый срок" %}</h2>
+      <p>{% include "exchange/_task_datetime.html" with value=deadline_task.due_at zone=deadline_zone %}</p>
+      <p class="field-help">{% translate "Новое значение ниже применится только после успешного сохранения. При ошибке прежний срок остаётся действующим." %}</p>
+    </section>
+  {% endif %}
+
   {% if message %}
     <p class="auth-message">{% translate message %}</p>
   {% endif %}
