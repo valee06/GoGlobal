@@ -1,0 +1,162 @@
+"""UI integration with the existing knowledge and budget contracts."""
+
+import re
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.translation import gettext as _
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_http_methods
+
+from accounts.models import User
+from exchange.models import ExchangeParticipation
+from exchange.permissions import can_view_participation, is_active_buddy, is_active_curator
+from exchange.services import ai_knowledge_context, published_instructions
+
+from .budget import generate_with_budget
+from .configuration import build_adapter
+from .forms import QuestionForm
+from .yandex import Result
+
+
+CONTEXT_IDS = re.compile(r"^\[([0-9]+)\] ", re.MULTILINE)
+ANSWER_IDS = re.compile(r"\[([0-9]+)\]")
+
+
+def _denied(request):
+    return render(request, "auth/form.html", {
+        "heading": _("Недостаточно прав"),
+        "message": _("Это действие вам недоступно."),
+    }, status=403)
+
+
+def _source(instruction):
+    url = ""
+    candidate = instruction.source.strip()
+    try:
+        URLValidator(schemes=["https", "http"])(candidate)
+        url = candidate
+    except ValidationError:
+        pass
+    return {
+        "id": instruction.pk,
+        "title": instruction.title,
+        "source": instruction.source,
+        "verified_at": instruction.verified_at,
+        "url": url,
+    }
+
+
+def _fallback(reason):
+    if reason == "disabled":
+        return _("ИИ-помощник пока выключен. Используйте инструкции или обратитесь к ответственному.")
+    if reason in {"not_configured", "configuration_error", "authentication_failed", "access_denied"}:
+        return _("ИИ-помощник пока недоступен. Используйте инструкции или обратитесь к ответственному.")
+    if reason == "no_context":
+        return _("Для этого маршрута пока нет актуальных опубликованных материалов для ответа. Обратитесь к куратору.")
+    if reason in {"request_limit_reached", "quota_or_rate_limit"}:
+        return _("Достигнут лимит запросов к ИИ. Используйте инструкции или обратитесь к ответственному.")
+    if reason in {"timeout", "network_error", "provider_unavailable"}:
+        return _("Не удалось получить ответ от ИИ. Попробуйте позже или обратитесь к ответственному.")
+    if reason in {"answer_without_sources", "unknown_sources"}:
+        return _("Не удалось связать ответ с материалами маршрута. Вместо неподтверждённого ответа откройте инструкции или обратитесь к ответственному.")
+    return _("ИИ не смог подготовить полный ответ с источниками. Используйте инструкции или обратитесь к ответственному.")
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET"])
+def workspace(request):
+    user = request.user
+    participations = ExchangeParticipation.objects.filter(
+        is_completed=False, route__is_archived=False,
+    ).select_related("student", "route", "curator")
+    if user.role == User.Role.STUDENT and user.is_active and user.is_approved:
+        if not user.profile_complete:
+            return redirect("profile_student")
+        participations = participations.filter(student=user)
+    elif is_active_curator(user):
+        participations = participations.filter(curator=user)
+    elif is_active_buddy(user):
+        participations = participations.filter(
+            buddy_assignments__buddy=user,
+            buddy_assignments__ended_at__isnull=True,
+        ).distinct()
+    else:
+        return _denied(request)
+    participations = list(participations.order_by("student__email", "pk"))
+    if user.role == User.Role.STUDENT and participations:
+        return redirect("ai:ask", participation_pk=participations[0].pk)
+    return render(request, "ai/workspace.html", {"participations": participations})
+
+
+@never_cache
+@sensitive_post_parameters("question")
+@login_required
+@require_http_methods(["GET", "POST"])
+def ask(request, participation_pk):
+    participation = get_object_or_404(
+        ExchangeParticipation.objects.select_related("route", "student", "curator"),
+        pk=participation_pk, is_completed=False, route__is_archived=False,
+    )
+    if not can_view_participation(request.user, participation):
+        return _denied(request)
+    if request.user.role == User.Role.STUDENT and not request.user.profile_complete:
+        return redirect("profile_student")
+
+    now = timezone.now()
+    context = ai_knowledge_context(participation.route, now=now)
+    allowed_ids = {int(value) for value in CONTEXT_IDS.findall(context)}
+    materials = [
+        _source(item)
+        for item in published_instructions(participation.route, for_ai=True, now=now).order_by("id")
+        if item.pk in allowed_ids
+    ]
+    try:
+        adapter = build_adapter()
+        adapter.language = getattr(request, "ui_language", "ru")
+    except ValueError:
+        adapter = None
+    enabled = adapter is not None and adapter.config.enabled
+    form = QuestionForm(request.POST if request.method == "POST" else None)
+    answer = ""
+    answer_sources = []
+    fallback = ""
+    answered_at = None
+    if request.method == "POST" and form.is_valid():
+        if adapter is None:
+            result = Result("configuration_error")
+        elif not context:
+            result = Result("no_context")
+        else:
+            result = generate_with_budget(
+                adapter=adapter,
+                question=form.cleaned_data["question"],
+                context=context,
+            )
+        if result.reason == "ok":
+            cited_ids = {int(value) for value in ANSWER_IDS.findall(result.text)}
+            if not cited_ids:
+                result = Result("answer_without_sources")
+            elif not cited_ids.issubset(allowed_ids):
+                result = Result("unknown_sources")
+            else:
+                answer = result.text
+                answer_sources = [item for item in materials if item["id"] in cited_ids]
+                answered_at = timezone.now()
+        if result.reason != "ok":
+            fallback = _fallback(result.reason)
+    return render(request, "ai/question.html", {
+        "participation": participation,
+        "form": form,
+        "ai_enabled": enabled,
+        "materials": materials,
+        "answer": answer,
+        "answer_sources": answer_sources,
+        "answered_at": answered_at,
+        "fallback": fallback,
+    })

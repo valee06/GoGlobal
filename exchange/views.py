@@ -2,6 +2,7 @@ from django.utils.translation import gettext as ui_gettext
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
 
 from accounts.decorators import curator_required
 from django.contrib.auth.decorators import login_required
@@ -667,6 +668,7 @@ def _progress_rows(p, stages):
     return [{"label": Stage(s).label, **stats[s]} for s in stages]
 
 
+@never_cache
 @login_required
 def my_task_list(request):
     """студент смотрит задачи своего активного участия."""
@@ -691,6 +693,7 @@ def my_task_list(request):
     })
 
 
+@never_cache
 @login_required
 def participation_task_list(request, pk):
     """Список задач участия: куратор видит все этапы, buddy — текущий."""
@@ -714,6 +717,7 @@ def participation_task_list(request, pk):
     })
 
 
+@never_cache
 @login_required
 def task_detail(request, pk):
     """карточка задачи. Связанная инструкция появится в блоке знаний."""
@@ -784,6 +788,8 @@ def _task_assign_response(request, p, applicable, due_tz, english):
                     skipped += int(not created)
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
+            if created_count:
+                messages.success(request, ui_gettext("Новых задач назначено: %(count)s.") % {"count": created_count})
             if skipped:
                 messages.info(
                     request,
@@ -811,6 +817,7 @@ def _task_assign_response(request, p, applicable, due_tz, english):
     )
 
 
+@never_cache
 @login_required
 def task_deadline_edit(request, pk):
     """срок меняет ответственный за этап задачи."""
@@ -828,9 +835,13 @@ def task_deadline_edit(request, pk):
                 try:
                     services.set_task_deadline(
                         request.user, task, form.cleaned_data["due_at"])
-                except (services.PermissionDenied_, ValueError) as e:
+                except services.PermissionDenied_ as e:
                     return _forbidden(request, str(e))
-                return redirect("exchange:task_detail", pk=task.pk)
+                except ValueError as e:
+                    form.add_error("due_at", str(e))
+                else:
+                    messages.success(request, ui_gettext("Срок задачи сохранён. В карточке показано актуальное значение."))
+                    return redirect("exchange:task_detail", pk=task.pk)
         else:
             form = TaskDeadlineForm(
                 initial={"due_at": task.due_at}, due_tz=due_tz)
@@ -841,6 +852,7 @@ def task_deadline_edit(request, pk):
             "form": form,
             "button": _("Сохранить"),
             "deadline_task": task,
+            "deadline_zone": due_tz,
         })
 
     finally:

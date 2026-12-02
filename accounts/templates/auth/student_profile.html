@@ -1,0 +1,32 @@
+{% extends "auth/base.html" %}
+{% load i18n static %}
+{% block title %}{% translate "Профиль и уведомления" %} — GoGlobal{% endblock %}
+{% block content %}
+<section class="auth-card" aria-labelledby="profile-heading">
+  <h1 id="profile-heading" class="auth-heading">{% translate "Профиль и уведомления" %}</h1>
+  {% if not user.profile_complete %}<p class="auth-message">{% translate "Укажите имя и фамилию, чтобы получить доступ к задачам обмена." %}</p>{% endif %}
+  <p class="field-help">{% translate "Почта аккаунта" %}: {{ user.email }}</p>
+  {% if user.consent_revoked_at %}<p class="task-state-message">{% translate "Согласие отозвано. Автоматические напоминания после отзыва недоступны." %}</p>{% endif %}
+  {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <form method="post" class="auth-form" novalidate>
+    {% csrf_token %}
+    <p class="required-note">* — {% translate "обязательное поле" %}</p>
+    <h2 class="catalog-name">{% translate "Личные данные" %}</h2>
+    {% include "auth/_profile_field.html" with field=form.full_name %}
+    <h2 class="catalog-name">{% translate "Настройки уведомлений" %}</h2>
+    <p class="field-help">{% translate "Сохранение настроек не отправляет пробное сообщение и не подтверждает доставку." %}</p>
+    {% include "auth/_profile_field.html" with field=form.notification_channel %}
+    {% include "auth/_profile_field.html" with field=form.notification_address %}
+    <p class="field-help">{% translate "Выбор Telegram сохраняется в профиле. Автоматическая отправка в Telegram пока недоступна." %}</p>
+    {% include "auth/_profile_field.html" with field=form.notification_timezone %}
+    <button type="submit" class="primary-button" data-loading-label="{% translate 'Сохраняем…' %}">{% translate "Сохранить" %}</button>
+  </form>
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    {% if user.profile_complete %}
+      <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "← В кабинет" %}</a>
+      <a class="secondary-button" href="{% url 'reminders:mine' %}?lang={{ ui_language|urlencode }}">{% translate "Мои напоминания" %}</a>
+    {% else %}<p class="field-help">{% translate "Заполните анкету, чтобы перейти в личный кабинет." %}</p>{% endif %}
+  </nav>
+</section>
+<script src="{% static 'accounts/js/auth-submit.js' %}?v=1" defer></script>
+{% endblock %}

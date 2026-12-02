@@ -1,5 +1,5 @@
 {% extends "auth/base.html" %}
-{% load tz %}
+{% load tz i18n %}
 {% load l10n %}
 
 {% block title %}
@@ -129,11 +129,13 @@
       {% endfor %}
     </dl>
 
+    <p class="field-help">{% translate "Сроки показаны в часовом поясе вуза соответствующего этапа задачи." %}</p>
+
     <ul class="catalog-list">
       {% for task in tasks %}
         <li class="catalog-item">
           <h2 class="catalog-name">
-            <a href="{% url 'exchange:task_detail' task.pk %}">
+            <a href="{% url 'exchange:task_detail' task.pk %}?lang={{ ui_language|urlencode }}">
               {{ task.item.title }}
             </a>
           </h2>
@@ -196,7 +198,7 @@
               </dt>
               <dd>
                 {% if task.due_at %}
-                  {{ task.due_at|timezone:task.display_tz|date:"d.m.Y H:i" }} ({{ task.display_tz }})
+                  {% include "exchange/_task_datetime.html" with value=task.due_at zone=task.display_tz %}
                 {% elif ui_language == "en" %}
                   Not set
                 {% else %}
@@ -230,7 +232,7 @@
       <nav class="auth-navigation">
         <a
           class="secondary-button"
-          href="{% url 'exchange:task_assign' participation.pk %}"
+          href="{% url 'exchange:task_assign' participation.pk %}?lang={{ ui_language|urlencode }}"
         >
           {% if ui_language == "en" %}
             Assign tasks
@@ -249,7 +251,7 @@
       {% if participation %}
       <a
         class="secondary-button"
-        href="{% url 'exchange:route_instructions' participation.route.pk %}"
+        href="{% url 'exchange:route_instructions' participation.route.pk %}?lang={{ ui_language|urlencode }}"
       >
         {% if ui_language == "en" %}
           Route instructions
@@ -258,7 +260,16 @@
         {% endif %}
       </a>
     {% endif %}
-    <a class="secondary-button" href="{% url 'home' %}">
+    {% if participation and not participation.is_completed and not participation.route.is_archived %}
+      <a class="secondary-button" href="{% url 'ai:ask' participation.pk %}?lang={{ ui_language|urlencode }}">{% translate "ИИ-помощник" %}</a>
+      <a class="secondary-button" href="{% url 'exchange:help_page' participation.pk %}?lang={{ ui_language|urlencode }}">{% translate "К кому обратиться" %}</a>
+    {% endif %}
+    {% if user.role == "curator" %}
+      <a class="secondary-button" href="{% url 'exchange:student_list' %}?lang={{ ui_language|urlencode }}">{% translate "← К списку студентов" %}</a>
+    {% elif user.role == "buddy" %}
+      <a class="secondary-button" href="{% url 'exchange:buddy_wards' %}?lang={{ ui_language|urlencode }}">{% translate "← К моим подопечным" %}</a>
+    {% endif %}
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
       {% if ui_language == "en" %}
         My account
       {% else %}

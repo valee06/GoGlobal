@@ -13,4 +13,6 @@ urlpatterns = [
     path("profile/buddy/", account_views.profile_buddy, name="profile_buddy"),
     path("profile/consent/revoke/", account_views.consent_revoke, name="consent_revoke"),
     path("exchange/", include("exchange.urls")),
+    path("ai/", include("ai.urls")),
+    path("notifications/", include("reminders.urls")),
 ]

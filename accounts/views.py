@@ -610,9 +610,10 @@ def profile_student(request):
         if any(field in form.changed_data for field in notification_fields):
             recalculate_student_reminders(user)
 
+        messages.success(request, ui_gettext("Профиль и настройки уведомлений сохранены."))
         return redirect("home")
 
-    return render(request, "auth/form.html", {
+    return render(request, "auth/student_profile.html", {
         "form": form,
         "heading": ui_gettext("Анкета студента"),
         "button": ui_gettext("Сохранить"),
@@ -812,6 +813,10 @@ def consent_revoke(request):
     отдельной процедурой по расписанию.
     """
     if request.method == "POST":
-        revoke_consent(request.user, request.user)
-        return redirect("home")
+        changed = revoke_consent(request.user, request.user)
+        if changed:
+            messages.success(request, ui_gettext("Отзыв согласия зафиксирован. Запрос на обезличивание зарегистрирован."))
+        else:
+            messages.info(request, ui_gettext("Согласие уже было отозвано."))
+        return redirect("consent_revoke")
     return render(request, "auth/consent_revoke_confirm.html")
