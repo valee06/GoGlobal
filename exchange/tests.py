@@ -244,8 +244,22 @@ class PersonalTaskTests(TestCase):
         self.assertIn(expected, letter.body)
         self.assertIn(f"/exchange/tasks/{task.pk}/", letter.body)
 
+    def test_deadline_change_skips_email_after_consent_revocation(self):
+        task, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        User.objects.filter(pk=self.student.pk).update(
+            consent_revoked_at=timezone.now(),
+        )
+        new_due = self.future + timedelta(days=3)
+
+        with patch("exchange.services.send_deadline_changed") as send:
+            set_task_deadline(self.curator, task, new_due)
+
+        send.assert_not_called()
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, new_due)
+
     def test_deadline_email_failure_keeps_saved_deadline(self):
-        """Ошибка отправки не откатывает срок и отражается в аудите (FR-17 п. 4)."""
+        """Ошибка отправки не откатывает срок и отражается в аудите."""
         task, _ = assign_task(self.curator, self.p, self.item1, self.future)
         new_due = self.future + timedelta(days=3)
         with patch("exchange.services.send_deadline_changed", side_effect=RuntimeError):

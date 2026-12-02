@@ -6,6 +6,7 @@ from django.core.management.base import CommandError
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.contrib.sessions.models import Session
 
 from unittest.mock import patch
 
@@ -664,6 +665,8 @@ from reminders.planning import recalculate_task
 
 from .services import revoke_consent
 
+from .privacy import anonymize_student
+
 
 class ConsentRevocationTests(TestCase):
     """отзыв согласия останавливает отправки и журналируется."""
@@ -732,6 +735,102 @@ class ConsentRevocationTests(TestCase):
             task=task, status=ReminderStatus.SCHEDULED).exists())
         self.assertTrue(Reminder.objects.filter(
             task=task, status=ReminderStatus.CANCELLED).exists())
+        
+    def test_anonymize_student_preserves_task_history(self):
+        task = self._task_with_reminder()
+        task.submission_comment = self.user.email
+        task.review_comment = self.user.full_name
+        task.save(update_fields=["submission_comment", "review_comment"])
+        original_status = task.status
+        original_due_at = task.due_at
+
+        self.client.force_login(self.user)
+        session_key = self.client.session.session_key
+        revoke_consent(self.user, self.user)
+
+        self.assertTrue(anonymize_student(self.user.pk))
+        self.assertFalse(anonymize_student(self.user.pk))
+
+        self.user.refresh_from_db()
+        task.refresh_from_db()
+
+        self.assertIsNotNone(self.user.anonymized_at)
+        self.assertFalse(self.user.is_active)
+        self.assertFalse(self.user.has_usable_password())
+        self.assertEqual(self.user.full_name, "")
+        self.assertTrue(self.user.email.endswith("@example.invalid"))
+        self.assertFalse(Session.objects.filter(session_key=session_key).exists())
+
+        self.assertEqual(task.participation.student_id, self.user.pk)
+        self.assertTrue(task.is_archived)
+        self.assertEqual(task.status, original_status)
+        self.assertEqual(task.due_at, original_due_at)
+        self.assertEqual(task.submission_comment, "")
+        self.assertEqual(task.review_comment, "")
+        self.assertEqual(Reminder.objects.get(task=task).status, ReminderStatus.CANCELLED)
+        self.assertEqual(AuditEvent.objects.filter(
+            operation="privacy.cleanup_done",
+            object_type="user",
+            object_id=str(self.user.pk),
+        ).count(), 1)
+
+    def test_cleanup_students_processes_completed_exchange_once(self):
+        from exchange.services import complete_exchange
+
+        task = self._task_with_reminder()
+        participation = task.participation
+        participation.current_stage = Stage.RETURN
+        participation.save(update_fields=["current_stage"])
+        complete_exchange(self.curator, participation)
+
+        call_command("cleanup_students", stdout=StringIO())
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.anonymized_at)
+
+        call_command("cleanup_students", "--apply", stdout=StringIO())
+        call_command("cleanup_students", "--apply", stdout=StringIO())
+
+        self.user.refresh_from_db()
+        task.refresh_from_db()
+        self.assertIsNotNone(self.user.anonymized_at)
+        self.assertEqual(task.participation_id, participation.pk)
+        self.assertEqual(
+            Reminder.objects.get(task=task).status, ReminderStatus.CANCELLED,
+        )
+        self.assertEqual(AuditEvent.objects.filter(
+            operation="privacy.cleanup_done",
+            object_id=str(self.user.pk),
+        ).count(), 1)
+
+    def test_cleanup_students_replays_without_local_audit(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        revoke_consent(self.user, self.user)
+        exported = StringIO()
+        call_command("cleanup_students", "--export", stdout=exported)
+
+        # Имитируем старую копию, в которой ещё нет записи об отзыве.
+        AuditEvent.objects.filter(
+            object_id=str(self.user.pk),
+        ).delete()
+        User.objects.filter(pk=self.user.pk).update(consent_revoked_at=None)
+
+        with TemporaryDirectory() as directory:
+            journal = Path(directory) / "cleanup.json"
+            journal.write_text(exported.getvalue(), encoding="utf-8")
+            with patch(
+                "accounts.management.commands.cleanup_students.connection",
+            ) as restore_connection:
+                restore_connection.settings_dict = {"NAME": "goglobal_restore"}
+                call_command(
+                    "cleanup_students", "--replay", str(journal), "--apply",
+                    stdout=StringIO(),
+                )
+
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.anonymized_at)
+        self.assertFalse(self.user.has_usable_password())
 
     def test_revoke_view(self):
         self.client.force_login(self.user)

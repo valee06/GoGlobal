@@ -242,6 +242,15 @@ def set_task_deadline(user, task, due_at):
     # сбой планировщика не откатывает срок
     recalculate_reminders(task.pk)
     # уведомление — строго после сохранения; сбой почты не откатывает срок, а отражается в аудите
+    if not PersonalTask.objects.filter(
+        pk=task.pk,
+        is_archived=False,
+        participation__is_completed=False,
+        participation__student__is_active=True,
+        participation__student__consent_revoked_at__isnull=True,
+        participation__student__anonymized_at__isnull=True,
+    ).exists():
+        return task
     try:
         result = send_deadline_changed(
             task, display_tz=task_zoneinfo(task))

@@ -40,6 +40,7 @@ class User(AbstractUser):
     # Отзыв согласия: с этого момента канал доставки
     # уведомлений недоступен, отправки отменяются.
     consent_revoked_at = models.DateTimeField(null=True, blank=True)
+    anonymized_at = models.DateTimeField(null=True, blank=True)
     approved_by = models.CharField(max_length=150, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
 
