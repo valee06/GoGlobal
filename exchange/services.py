@@ -74,7 +74,8 @@ def advance_stage(user, participation):
     return change_stage(user, participation, participation.current_stage + 1)
 
 def complete_exchange(user, participation):
-    """Завершение обмена. обезличивание — отдельная карточка."""
+    """Завершение обмена. Обезличивание — отдельная карточка;
+    здесь участие ставится в очередь на очистку (privacy.cleanup_scheduled)."""
     if not can_edit_participation(user, participation):
         raise PermissionDenied_(ui_gettext('Нет права завершать это участие'))
     with transaction.atomic():
@@ -90,6 +91,15 @@ def complete_exchange(user, participation):
         if archived_ids:
             PersonalTask.objects.filter(id__in=archived_ids).update(
                 is_archived=True, updated_at=timezone.now())
+        # завершение запускает обезличивание - фиксируем
+        # постановку в очередь с минимальными идентификаторами
+        record_domain_event(
+            operation="privacy.cleanup_scheduled",
+            object_type="participation",
+            result="success", actor_id=user.id,
+            object_id=participation.pk,
+            reason_code="exchange_completed",
+        )
     # напоминания по архивным задачам отменяются; сбой планировщика
     # не откатывает завершение обмена
     for task_id in archived_ids:
@@ -232,6 +242,15 @@ def set_task_deadline(user, task, due_at):
     # сбой планировщика не откатывает срок
     recalculate_reminders(task.pk)
     # уведомление — строго после сохранения; сбой почты не откатывает срок, а отражается в аудите
+    if not PersonalTask.objects.filter(
+        pk=task.pk,
+        is_archived=False,
+        participation__is_completed=False,
+        participation__student__is_active=True,
+        participation__student__consent_revoked_at__isnull=True,
+        participation__student__anonymized_at__isnull=True,
+    ).exists():
+        return task
     try:
         result = send_deadline_changed(
             task, display_tz=task_zoneinfo(task))
@@ -480,6 +499,36 @@ def published_instructions(route, *, for_ai=False, now=None):
             days=dj_settings.INSTRUCTION_REVIEW_PERIOD_DAYS)
         qs = qs.filter(verified_at__gt=threshold)
     return qs
+
+# лимит контекста адаптера YandexAdapter.generate
+AI_CONTEXT_MAX_CHARS = 20000
+
+
+def ai_knowledge_context(route, *, now=None):
+    """Материалы базы знаний для AI-адаптера одной строкой.
+
+    Только опубликованные проверенные инструкции маршрута
+    (published_instructions с for_ai=True); каждая — с идентификатором
+    источника и датой проверки, как требует раздел «Ответ ИИ» ТЗ.
+    Материал, не влезающий в лимит адаптера, отбрасывается целиком:
+    обрезанный посередине источник дал бы модели искажённое основание.
+    Пустая база знаний возвращает пустую строку — адаптер ответит
+    no_context, и интерфейс предложит переход к UC-05.
+    """
+    parts = []
+    size = 0
+    instructions = published_instructions(route, for_ai=True,
+                                          now=now).order_by("id")
+    for ins in instructions:
+        block = (f"[{ins.pk}] {ins.title}\n"
+                 f"Источник: {ins.source}\n"
+                 f"Проверено: {ins.verified_at:%d.%m.%Y}\n"
+                 f"{ins.body}")
+        if size + len(block) > AI_CONTEXT_MAX_CHARS:
+            continue  # слишком длинный материал пропускаем целиком
+        parts.append(block)
+        size += len(block) + 2  # разделитель между материалами
+    return "\n\n".join(parts)
 
 
 def save_category(user, category=None, *, name, description="",

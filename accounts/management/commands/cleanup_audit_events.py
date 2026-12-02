@@ -21,7 +21,9 @@ class Command(BaseCommand):
         cutoff = timezone.now() - timedelta(
             days=settings.AUDIT_LOG_RETENTION_DAYS
         )
-        old_events = AuditEvent.objects.filter(occurred_at__lt=cutoff)
+        old_events = AuditEvent.objects.filter(
+            occurred_at__lt=cutoff,
+        ).exclude(operation="privacy.cleanup_scheduled")
         count = old_events.count()
 
         if not options["apply"]:

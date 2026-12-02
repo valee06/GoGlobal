@@ -23,6 +23,9 @@ ALLOWED_OPERATIONS = {
     "task.check",
     "task.publish",
     "role.change",
+    "privacy.consent_revoke",
+    "privacy.cleanup_scheduled",
+    "privacy.cleanup_done",
 }
 
 SAFE_CODE_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
