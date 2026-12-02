@@ -8,6 +8,10 @@ from unittest import skipUnless
 
 from django.db import connection, connections
 
+from io import StringIO
+
+from django.core.management import call_command
+
 from django.core import mail
 from django.test import TransactionTestCase, override_settings
 
@@ -228,6 +232,40 @@ class PlanningTests(TransactionTestCase):
         self.assertEqual(reminder.status, ReminderStatus.SENT)
         self.assertIsNotNone(reminder.attempt_id)
         self.assertIsNone(reminder.reserved_until)
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_delivery_command_previews_then_processes_due_reminder_once(self):
+        reminder = self.recalculate()
+        due_clock = FixedClock(reminder.scheduled_at)
+
+        with (
+            patch(
+                "reminders.management.commands.send_due_reminders.SystemClock",
+                return_value=due_clock,
+            ),
+            patch("reminders.services.SystemClock", return_value=due_clock),
+        ):
+            preview = StringIO()
+            call_command("send_due_reminders", stdout=preview)
+
+            self.assertIn("Кандидатов к обработке: 1.", preview.getvalue())
+            self.assertEqual(len(mail.outbox), 0)
+            reminder.refresh_from_db()
+            self.assertEqual(reminder.status, ReminderStatus.SCHEDULED)
+
+            first = StringIO()
+            call_command("send_due_reminders", "--apply", stdout=first)
+
+            second = StringIO()
+            call_command("send_due_reminders", "--apply", stdout=second)
+
+        self.assertIn("Записано результатов: 1.", first.getvalue())
+        self.assertIn("Записано результатов: 0.", second.getvalue())
+        self.assertEqual(len(mail.outbox), 1)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, ReminderStatus.SENT)
 
     def test_creates_schedule_twenty_four_hours_before_deadline(self):
         reminder = self.recalculate()
