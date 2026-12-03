@@ -1,0 +1,26 @@
+{% extends "auth/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "ИИ-помощник" %} — GoGlobal{% endblock %}
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="ai-heading">
+  <h1 class="auth-heading" id="ai-heading">{% translate "ИИ-помощник" %}</h1>
+  <p class="auth-message">{% translate "Выберите студента и маршрут, по материалам которого нужен ответ." %}</p>
+  <ul class="catalog-list">
+    {% for participation in participations %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ participation.student.full_name|default:participation.student.email }}</h2>
+        <p>{{ participation.route.name }}</p>
+        <a class="secondary-button" href="{% url 'ai:ask' participation.pk %}?lang={{ ui_language|urlencode }}">{% translate "Задать вопрос" %}</a>
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <h2 class="catalog-name">{% translate "Нет доступных маршрутов" %}</h2>
+        <p>{% translate "Для вопросов по маршруту нужно активное участие в обмене. Его оформляет куратор." %}</p>
+      </li>
+    {% endfor %}
+  </ul>
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "← В кабинет" %}</a>
+  </nav>
+</section>
+{% endblock %}

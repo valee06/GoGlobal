@@ -1,0 +1,32 @@
+services:
+  reminder-worker:
+    profiles:
+      - reminders
+    build: .
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      AI_ENABLED: "0"
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py migrate --check
+
+        python manage.py shell -c '
+        from django.conf import settings
+        if settings.EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
+            raise SystemExit("Для воркера требуется SMTP-бэкенд Django.")
+        '
+
+        trap 'exit 0' TERM INT
+        while true; do
+          python manage.py send_due_reminders --apply --limit 100
+          sleep 60 &
+          wait $$!
+        done
+    restart: unless-stopped

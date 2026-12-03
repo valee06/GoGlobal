@@ -67,6 +67,34 @@ docker compose --env-file .env.backup --env-file .env.restore \
 
 При отсутствии команды очистки или журнала доступ остаётся закрытым.
 
+## Повторная очистка после восстановления
+
+В окружении рабочей базы `python manage.py cleanup_students` показывает
+число ожидающих запросов. Команда проекта регулярно обрабатывает их
+через `python manage.py cleanup_students --apply`.
+
+Актуальную выгрузку очистки храните в закрытом каталоге вне рабочей БД
+и вне восстанавливаемой копии. Для её создания в окружении рабочей базы:
+
+```sh
+umask 077
+python manage.py cleanup_students --export > /secure/path/cleanup.json
+```
+
+После восстановления выполните следующие команды в Django-окружении,
+подключённом к изолированной базе `goglobal_restore`. Для расшифровки
+серверных сессий используйте исходный ключ подписи Django.
+
+```sh
+python manage.py migrate
+python manage.py cleanup_students --replay /secure/path/cleanup.json
+python manage.py cleanup_students --replay /secure/path/cleanup.json --apply
+```
+
+Первый вызов `--replay` показывает число записей для очистки. Второй
+применяет очистку. Если актуальной выгрузки нет или команда завершилась
+с ошибкой, доступ к восстановленной базе остаётся закрытым.
+
 ## Дополнительные проверки
 
 Только в учебном стенде:

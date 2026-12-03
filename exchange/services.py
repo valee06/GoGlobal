@@ -20,7 +20,28 @@ class PermissionDenied_(Exception):
     pass
 
 
-def change_stage(user, participation, new_stage):
+def lock_personal_task(task_id):
+    """Перечитать и заблокировать студента, участие и задачу по порядку."""
+    participation_id, student_id = PersonalTask.objects.values_list(
+        "participation_id", "participation__student_id",
+    ).get(pk=task_id)
+
+    try:
+        User.objects.select_for_update(no_key=True).get(pk=student_id)
+        ExchangeParticipation.objects.select_for_update(no_key=True).get(
+            pk=participation_id,
+        )
+    except (User.DoesNotExist, ExchangeParticipation.DoesNotExist):
+        raise PersonalTask.DoesNotExist from None
+
+    return (
+        PersonalTask.objects.select_for_update(of=("self",), no_key=True)
+        .select_related("item", "participation__student", "participation__route")
+        .get(pk=task_id)
+    )
+
+
+def change_stage(user, participation, new_stage, *, forward_only=False):
     """Смена текущего этапа участия.
 
     Используется и кнопкой «перевести на следующий этап», и формой
@@ -34,17 +55,18 @@ def change_stage(user, participation, new_stage):
     в reason_code вида from_1_to_2 (payload в журнале не хранится),
     чтобы планировщик напоминаний мог восстановить состояние по аудиту.
     """
-    if not can_edit_participation(user, participation):
-        raise PermissionDenied_(ui_gettext('Нет права менять это участие'))
     if new_stage not in Stage.values:
         raise ValueError(ui_gettext('Неизвестный этап'))
     with transaction.atomic():
-        # блокируем и перечитываем: вызывающий мог уже менять объект в памяти
-        participation = (ExchangeParticipation.objects
-                         .select_for_update().get(pk=participation.pk))
+        participation = ExchangeParticipation.objects.select_for_update().get(
+            pk=participation.pk,
+        )
+        if not can_edit_participation(user, participation):
+            raise PermissionDenied_(ui_gettext('Нет права менять это участие'))
+
         old_stage = participation.current_stage
-        if new_stage == old_stage:
-            return participation  # идемпотентность: нет смены — нет события
+        if new_stage == old_stage or (forward_only and new_stage < old_stage):
+            return participation
         participation.current_stage = new_stage
         participation.save(update_fields=["current_stage"])
         archived_ids = list(
@@ -71,13 +93,21 @@ def advance_stage(user, participation):
     """Перевод этапа 1→2→3, только вперёд."""
     if participation.current_stage >= Stage.RETURN:
         raise ValueError(ui_gettext('Участие уже на последнем этапе'))
-    return change_stage(user, participation, participation.current_stage + 1)
+    return change_stage(
+        user, participation, participation.current_stage + 1,
+        forward_only=True,
+    )
 
 def complete_exchange(user, participation):
-    """Завершение обмена. обезличивание — отдельная карточка."""
-    if not can_edit_participation(user, participation):
-        raise PermissionDenied_(ui_gettext('Нет права завершать это участие'))
+    """Завершение обмена. Обезличивание — отдельная карточка;
+    здесь участие ставится в очередь на очистку (privacy.cleanup_scheduled)."""
     with transaction.atomic():
+        participation = ExchangeParticipation.objects.select_for_update().get(
+            pk=participation.pk,
+        )
+        if not can_edit_participation(user, participation):
+            raise PermissionDenied_(ui_gettext('Нет права завершать это участие'))
+
         participation.is_completed = True
         participation.completed_at = timezone.now()
         participation.save(update_fields=["is_completed", "completed_at"])
@@ -90,6 +120,15 @@ def complete_exchange(user, participation):
         if archived_ids:
             PersonalTask.objects.filter(id__in=archived_ids).update(
                 is_archived=True, updated_at=timezone.now())
+        # завершение запускает обезличивание - фиксируем
+        # постановку в очередь с минимальными идентификаторами
+        record_domain_event(
+            operation="privacy.cleanup_scheduled",
+            object_type="participation",
+            result="success", actor_id=user.id,
+            object_id=participation.pk,
+            reason_code="exchange_completed",
+        )
     # напоминания по архивным задачам отменяются; сбой планировщика
     # не откатывает завершение обмена
     for task_id in archived_ids:
@@ -136,22 +175,29 @@ def assign_buddy(user, participation, buddy):
     
 
 def end_assignment(user, assignment):
-    """завершение назначения с сохранением истории.
+    """Завершить назначение buddy с сохранением истории."""
+    with transaction.atomic():
+        participation = ExchangeParticipation.objects.select_for_update().get(
+            pk=assignment.participation_id,
+        )
+        if not can_edit_participation(user, participation):
+            raise PermissionDenied_(
+                ui_gettext('Нет права завершать это назначение'),
+            )
 
-    Права buddy прекращаются со следующего запроса (проверки прав
-    читают назначения из базы). Повторное завершение безопасно.
-    """
-    if not can_edit_participation(user, assignment.participation):
-        raise PermissionDenied_(ui_gettext('Нет права завершать это назначение'))
-    if assignment.ended_at is not None:
-        return assignment  # уже завершено — повтор ничего не меняет
-    assignment.ended_at = timezone.now()
-    assignment.save(update_fields=["ended_at"])
-    record_domain_event(
-        operation="buddy.end", object_type="participation",
-        result="success", actor_id=user.id,
-        object_id=assignment.participation_id,
-    )
+        current = participation.buddy_assignments.get(pk=assignment.pk)
+        if current.ended_at is None:
+            current.ended_at = timezone.now()
+            current.save(update_fields=["ended_at"])
+            record_domain_event(
+                operation="buddy.end",
+                object_type="participation",
+                result="success",
+                actor_id=user.id,
+                object_id=participation.pk,
+            )
+
+    assignment.ended_at = current.ended_at
     return assignment
 
 
@@ -164,18 +210,22 @@ def assign_task(user, participation, item, due_at=None):
     существующую задачу, не создавая дубликат.
     Возвращает (task, created).
     """
-    if item.route_id != participation.route_id:
-        raise ValueError(ui_gettext('Пункт не принадлежит маршруту участия'))
-    if not can_assign_item(user, participation, item):
-        raise PermissionDenied_(
-            ui_gettext('Назначать задачи этого этапа может только ответственный за этап (куратор — preparation/return, действующий buddy — stay)'))
-    if due_at is not None and due_at <= timezone.now():
-        raise ValueError(ui_gettext('Срок задачи должен быть в будущем'))
     with transaction.atomic():
-        # блокируем участие: конкурентная смена этапа/завершение не пройдёт
-        # между проверками и сохранением
-        participation = (ExchangeParticipation.objects
-                         .select_for_update().get(pk=participation.pk))
+        participation = ExchangeParticipation.objects.select_for_update().get(
+            pk=participation.pk,
+        )
+
+        if item.route_id != participation.route_id:
+            raise ValueError(
+                ui_gettext('Пункт не принадлежит маршруту участия'),
+            )
+        if not can_assign_item(user, participation, item):
+            raise PermissionDenied_(ui_gettext(
+                'Назначать задачи этого этапа может только ответственный '
+                'за этап (куратор — preparation/return, действующий buddy — stay)'
+            ))
+        if due_at is not None and due_at <= timezone.now():
+            raise ValueError(ui_gettext('Срок задачи должен быть в будущем'))
         task = PersonalTask.objects.filter(
             participation=participation, item=item).first()
         if task is not None and not task.is_archived:
@@ -215,12 +265,17 @@ def set_task_deadline(user, task, due_at):
     уходит уведомление с уже новым сроком; ошибка отправки не откатывает
     срок, а фиксируется в аудите результатом error.
     """
-    if not is_responsible_for_task(user, task):
-        raise PermissionDenied_(
-            ui_gettext('Срок меняет только ответственный за этап задачи (куратор — preparation/return, действующий buddy — stay)'))
-    if due_at is not None and due_at <= timezone.now():
-        raise ValueError(ui_gettext('Срок задачи должен быть в будущем'))
     with transaction.atomic():
+        task = lock_personal_task(task.pk)
+
+        if not is_responsible_for_task(user, task):
+            raise PermissionDenied_(ui_gettext(
+                'Срок меняет только ответственный за этап задачи '
+                '(куратор — preparation/return, действующий buddy — stay)'
+            ))
+        if due_at is not None and due_at <= timezone.now():
+            raise ValueError(ui_gettext('Срок задачи должен быть в будущем'))
+
         task.due_at = due_at
         task.save(update_fields=["due_at", "updated_at"])
         # контракт для планировщика напоминаний: пересчитать отправки задачи
@@ -232,6 +287,15 @@ def set_task_deadline(user, task, due_at):
     # сбой планировщика не откатывает срок
     recalculate_reminders(task.pk)
     # уведомление — строго после сохранения; сбой почты не откатывает срок, а отражается в аудите
+    if not PersonalTask.objects.filter(
+        pk=task.pk,
+        is_archived=False,
+        participation__is_completed=False,
+        participation__student__is_active=True,
+        participation__student__consent_revoked_at__isnull=True,
+        participation__student__anonymized_at__isnull=True,
+    ).exists():
+        return task
     try:
         result = send_deadline_changed(
             task, display_tz=task_zoneinfo(task))
@@ -262,12 +326,12 @@ def tasks_for_participation(user, participation):
 
 def change_route(user, participation, new_route):
     """Сменить маршрут, сохранив архив задач прежнего маршрута."""
-    if not can_edit_participation(user, participation):
-        raise PermissionDenied_(ui_gettext('Только закреплённый куратор меняет маршрут участия'))
     if new_route.is_archived:
         raise ValueError(ui_gettext('Маршрут в архиве'))
     with transaction.atomic():
         participation = ExchangeParticipation.objects.select_for_update().get(pk=participation.pk)
+        if not can_edit_participation(user, participation):
+            raise PermissionDenied_(ui_gettext('Только закреплённый куратор меняет маршрут участия'))
         if new_route.pk == participation.route_id:
             return participation
         participation.route = new_route
@@ -282,13 +346,18 @@ def change_route(user, participation, new_route):
 
 def submit_task(user, task, comment=''):
     """Подать собственную задачу на проверку."""
-    if user.pk != task.participation.student_id:
-        raise PermissionDenied_(ui_gettext('Отметить выполнение может только студент, которому назначена задача'))
-    if not user.profile_complete:
-        raise PermissionDenied_(ui_gettext('Сначала заполните анкету в личном кабинете'))
     with transaction.atomic():
-        task = PersonalTask.objects.select_for_update().select_related('item', 'participation').get(pk=task.pk)
+        task = lock_personal_task(task.pk)
         participation = task.participation
+
+        if user.pk != participation.student_id:
+            raise PermissionDenied_(ui_gettext(
+                'Отметить выполнение может только студент, которому назначена задача'
+            ))
+        if not participation.student.profile_complete:
+            raise PermissionDenied_(
+                ui_gettext('Сначала заполните анкету в личном кабинете'),
+            )
         if task.is_archived or participation.is_completed or task.item.stage != participation.current_stage:
             raise ValueError(ui_gettext('Задача недоступна для подачи'))
         if task.status not in (TaskStatus.PENDING, TaskStatus.NEEDS_REVISION):
@@ -317,8 +386,7 @@ def review_task(user, task, approve, comment=""):
     if not approve and not comment:
         raise ValueError(ui_gettext('Укажите причину возврата на доработку'))
     with transaction.atomic():
-        task = (PersonalTask.objects.select_for_update()
-                .select_related("item", "participation").get(pk=task.pk))
+        task = lock_personal_task(task.pk)
         if not is_responsible_for_task(user, task):
             raise PermissionDenied_(
                 ui_gettext('Проверить задачу может только ответственный за её этап (куратор — preparation/return, действующий buddy — stay)'))
@@ -481,6 +549,44 @@ def published_instructions(route, *, for_ai=False, now=None):
         qs = qs.filter(verified_at__gt=threshold)
     return qs
 
+# лимит контекста адаптера YandexAdapter.generate
+AI_CONTEXT_MAX_CHARS = 20000
+
+
+def ai_knowledge_context(route, *, now=None):
+    """Материалы базы знаний для AI-адаптера одной строкой.
+
+    Только опубликованные проверенные инструкции маршрута
+    (published_instructions с for_ai=True); каждая — с идентификатором
+    источника и датой проверки, как требует раздел «Ответ ИИ» ТЗ.
+    Материал, не влезающий в лимит адаптера, отбрасывается целиком:
+    обрезанный посередине источник дал бы модели искажённое основание.
+    Пустая база знаний возвращает пустую строку — адаптер ответит
+    no_context, и интерфейс предложит переход к UC-05.
+    """
+    parts = []
+    size = 0
+    instructions = published_instructions(route, for_ai=True,
+                                          now=now).order_by("id")
+    for ins in instructions:
+        block = (f"[{ins.pk}] {ins.title}\n"
+                 f"Источник: {ins.source}\n"
+                 f"Проверено: {ins.verified_at:%d.%m.%Y}\n"
+                 f"{ins.body}")
+        if size + len(block) > AI_CONTEXT_MAX_CHARS:
+            continue  # слишком длинный материал пропускаем целиком
+        parts.append(block)
+        size += len(block) + 2  # разделитель между материалами
+    return "\n\n".join(parts)
+
+def generate_route_answer(*, route, question, adapter):
+    from ai.budget import generate_with_budget
+
+    return generate_with_budget(
+        adapter=adapter,
+        question=question,
+        context=ai_knowledge_context(route),
+    )
 
 def save_category(user, category=None, *, name, description="",
                   display_order=0, is_active=True):

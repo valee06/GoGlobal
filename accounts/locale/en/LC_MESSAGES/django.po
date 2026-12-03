@@ -1383,3 +1383,279 @@ msgstr "← Back to route checklist"
 
 msgid "← Ко входу"
 msgstr "← Back to log in"
+
+msgid "ИИ-помощник"
+msgstr "AI assistant"
+
+msgid "Ваш вопрос"
+msgstr "Your question"
+
+msgid "Задайте вопрос об обмене по выбранному маршруту. До 2000 символов."
+msgstr "Ask a question about the selected exchange route. Up to 2000 characters."
+
+msgid "Введите вопрос."
+msgstr "Enter a question."
+
+msgid "Вопрос должен содержать не более 2000 символов."
+msgstr "Your question must contain no more than 2000 characters."
+
+msgid "Выберите студента и маршрут, по материалам которого нужен ответ."
+msgstr "Select a student and the route whose materials you want to ask about."
+
+msgid "Задать вопрос"
+msgstr "Ask a question"
+
+msgid "Нет доступных маршрутов"
+msgstr "No routes available"
+
+msgid "Для вопросов по маршруту нужно активное участие в обмене. Его оформляет куратор."
+msgstr "An active exchange participation is required to ask about a route. Your curator creates it."
+
+msgid "Помощник отвечает по актуальным опубликованным инструкциям маршрута. Ответ ИИ может содержать ошибки — сверяйтесь с источниками."
+msgstr "The assistant uses up-to-date published instructions for this route. AI answers may contain errors; check the sources."
+
+msgid "ИИ сейчас выключен или не настроен. Инструкции и контакты помощи доступны ниже."
+msgstr "AI is currently disabled or not configured. Instructions and help contacts are available below."
+
+msgid "Для этого маршрута пока нет актуальных опубликованных материалов для ответа. Обратитесь к куратору."
+msgstr "There are no up-to-date published materials for this route yet. Contact your curator."
+
+msgid "Подготавливаем ответ…"
+msgstr "Preparing your answer…"
+
+msgid "Получить ответ"
+msgstr "Get an answer"
+
+msgid "Ожидаем ответ ИИ. Не отправляйте вопрос повторно."
+msgstr "Waiting for the AI answer. Please do not submit your question again."
+
+msgid "Ответ ИИ"
+msgstr "AI answer"
+
+msgid "Подготовлен"
+msgstr "Prepared at"
+
+msgid "Источники, указанные в ответе"
+msgstr "Sources cited in the answer"
+
+msgid "Помощь и материалы"
+msgstr "Help and materials"
+
+msgid "Открыть инструкции маршрута"
+msgstr "Open route instructions"
+
+msgid "Какие материалы доступны помощнику"
+msgstr "Materials available to the assistant"
+
+msgid "← К моим задачам"
+msgstr "← Back to my tasks"
+
+msgid "← К выбору маршрута"
+msgstr "← Back to route selection"
+
+msgid "Открыть источник"
+msgstr "Open source"
+
+msgid "ИИ-помощник пока выключен. Используйте инструкции или обратитесь к ответственному."
+msgstr "The AI assistant is disabled. Use the instructions or contact the responsible person."
+
+msgid "ИИ-помощник пока недоступен. Используйте инструкции или обратитесь к ответственному."
+msgstr "The AI assistant is currently unavailable. Use the instructions or contact the responsible person."
+
+msgid "Достигнут лимит запросов к ИИ. Используйте инструкции или обратитесь к ответственному."
+msgstr "The AI request limit has been reached. Use the instructions or contact the responsible person."
+
+msgid "Не удалось получить ответ от ИИ. Попробуйте позже или обратитесь к ответственному."
+msgstr "An AI answer could not be retrieved. Try again later or contact the responsible person."
+
+msgid "Не удалось связать ответ с материалами маршрута. Вместо неподтверждённого ответа откройте инструкции или обратитесь к ответственному."
+msgstr "The answer could not be linked to the route materials. Open the instructions or contact the responsible person for reliable information."
+
+msgid "ИИ не смог подготовить полный ответ с источниками. Используйте инструкции или обратитесь к ответственному."
+msgstr "AI could not prepare a complete answer with sources. Use the instructions or contact the responsible person."
+
+msgid "Адрес доставки"
+msgstr "Delivery address"
+
+msgid "В текущем прототипе автоматическая отправка напоминаний ещё не подключена. Сохранённые настройки и запланированное время не означают отправку сообщения."
+msgstr "Automatic reminder sending is not connected in this prototype yet. Saved settings and a scheduled time do not mean that a message has been sent."
+
+msgid "Вы можете отозвать согласие на обработку персональных данных."
+msgstr "You can withdraw your consent to the processing of your personal data."
+
+msgid "Выбор Telegram сохраняется в профиле. Автоматическая отправка в Telegram пока недоступна."
+msgstr "Your Telegram selection is saved in your profile. Automatic Telegram sending is not available yet."
+
+msgid "Дата отзыва"
+msgstr "Withdrawal date"
+
+msgid "Для email — адрес почты, для Telegram — @username. Пусто — почта аккаунта."
+msgstr "For email, enter an email address; for Telegram, enter @username. Leave blank to use your account email."
+
+msgid "Задача на проверке: отправка напоминания приостановлена."
+msgstr "The task is awaiting review: reminder sending is paused."
+
+msgid "Запланировано"
+msgstr "Scheduled"
+
+msgid "Запланировано на"
+msgstr "Scheduled for"
+
+msgid "Запрос на обезличивание зарегистрирован. Это не означает мгновенного удаления данных."
+msgstr "An anonymization request has been recorded. This does not mean that your data has been deleted immediately."
+
+msgid "Здесь показаны последние 100 записей планирования и отправки ваших напоминаний."
+msgstr "The latest 100 planning and sending records for your reminders are shown here."
+
+msgid "Канал уведомлений"
+msgstr "Notification channel"
+
+msgid "Личные данные"
+msgstr "Personal details"
+
+msgid "Мои напоминания"
+msgstr "My reminders"
+
+msgid "Напоминаний пока нет"
+msgstr "No reminders yet"
+
+msgid "Напоминания планируются для подходящих задач со сроком. Для задач без срока напоминание не создаётся."
+msgstr "Reminders are planned for eligible tasks with a deadline. No reminder is created for a task without a deadline."
+
+msgid "Например Europe/Moscow. Пусто — пояс вуза по этапу задачи."
+msgstr "For example, Europe/Moscow. Leave blank to use the university time zone for the task stage."
+
+msgid "Настройки уведомлений"
+msgstr "Notification settings"
+
+msgid "Неизвестный часовой пояс."
+msgstr "Unknown time zone."
+
+msgid "Нет подтверждённого результата. Автоматическая повторная отправка не выполняется."
+msgstr "The outcome is not confirmed. The message is not resent automatically."
+
+msgid "Отзыв согласия"
+msgstr "Consent withdrawal"
+
+msgid "Отзыв согласия зафиксирован. Запрос на обезличивание зарегистрирован."
+msgstr "Consent withdrawal has been recorded. An anonymization request has been registered."
+
+msgid "Отменено"
+msgstr "Cancelled"
+
+msgid "Отправка обрабатывается"
+msgstr "Sending is being processed"
+
+msgid "Ошибка отправки"
+msgstr "Sending failed"
+
+msgid "Планирование напоминаний сейчас выключено. Ниже могут отображаться ранее созданные записи."
+msgstr "Reminder planning is currently disabled. Previously created records may still appear below."
+
+msgid "Подтвердить отзыв согласия"
+msgstr "Confirm consent withdrawal"
+
+msgid "После отзыва автоматические напоминания станут недоступны. Будет зарегистрирован запрос на обезличивание профиля; сам отзыв не удаляет данные мгновенно."
+msgstr "Automatic reminders will become unavailable after withdrawal. A profile anonymization request will be registered; withdrawing consent does not delete data immediately."
+
+msgid "Почта аккаунта"
+msgstr "Account email"
+
+msgid "Принятие SMTP-сервером не подтверждает получение или прочтение письма."
+msgstr "Acceptance by the SMTP server does not confirm that the message was received or read."
+
+msgid "Принято SMTP-сервером"
+msgstr "Accepted by the SMTP server"
+
+msgid "Профиль и настройки уведомлений сохранены."
+msgstr "Your profile and notification settings have been saved."
+
+msgid "Профиль и уведомления"
+msgstr "Profile and notifications"
+
+msgid "Прочитать текст согласия"
+msgstr "Read the consent text"
+
+msgid "Результат отправки неизвестен"
+msgstr "Sending outcome unknown"
+
+msgid "Согласие отозвано. Автоматические напоминания после отзыва недоступны."
+msgstr "Consent has been withdrawn. Automatic reminders are unavailable after withdrawal."
+
+msgid "Согласие уже было отозвано."
+msgstr "Consent had already been withdrawn."
+
+msgid "Согласие уже отозвано."
+msgstr "Consent has already been withdrawn."
+
+msgid "Состояние напоминания"
+msgstr "Reminder status"
+
+msgid "Сохранение настроек не отправляет пробное сообщение и не подтверждает доставку."
+msgstr "Saving these settings does not send a test message or confirm delivery."
+
+msgid "Сохраняем…"
+msgstr "Saving…"
+
+msgid "Срок задачи при планировании"
+msgstr "Task deadline at the time of planning"
+
+msgid "Укажите Telegram в виде @username."
+msgstr "Enter your Telegram as @username."
+
+msgid "Укажите имя и фамилию, чтобы получить доступ к задачам обмена."
+msgstr "Enter your full name to access your exchange tasks."
+
+msgid "Часовой пояс для уведомлений"
+msgstr "Notification time zone"
+
+msgid "Подтверждение почты ещё не завершено"
+msgstr "Email verification is not complete yet"
+
+msgid "Не заполняйте регистрацию повторно. Перейдите к подтверждению почты: там можно запросить код ещё раз с учётом времени ожидания."
+msgstr "Do not register again. Open email verification to request another code when the waiting period has ended."
+
+msgid "К подтверждению почты"
+msgstr "Continue to email verification"
+
+msgid "Если письмо не пришло, проверьте папку «Спам». Для нового запроса вернитесь к вводу почты; ограничения частоты отправки сохраняются."
+msgstr "If the email has not arrived, check your spam folder. Return to the email entry form to request another code; sending limits still apply."
+
+msgid "Ответ сейчас недоступен"
+msgstr "The answer is currently unavailable"
+
+msgid "Ваш вопрос остался в поле выше. Можно вернуться к нему позже, открыть инструкции или найти ответственного за помощь."
+msgstr "Your question is still in the field above. You can try it again later, read the instructions or find the person responsible for helping you."
+
+msgid "К кому обратиться"
+msgstr "Where to get help"
+
+msgid "Срок задачи сохранён. В карточке показано актуальное значение."
+msgstr "The task deadline has been saved. The task page shows the current value."
+
+msgid "Новых задач назначено: %(count)s."
+msgstr "New tasks assigned: %(count)s."
+
+msgid "Сроки показаны в часовом поясе вуза соответствующего этапа задачи."
+msgstr "Dates and times use the university time zone for the relevant task stage."
+
+msgid "Текущий сохранённый срок"
+msgstr "Current saved deadline"
+
+msgid "Новое значение ниже применится только после успешного сохранения. При ошибке прежний срок остаётся действующим."
+msgstr "The new value below takes effect only after it is saved successfully. If there is an error, the previous deadline remains in effect."
+
+msgid "Текущий срок задачи"
+msgstr "Current task deadline"
+
+msgid "Эта запись относится к прежнему сроку. Её статус не описывает напоминание для текущего срока задачи."
+msgstr "This record relates to a previous deadline. Its status does not describe a reminder for the current task deadline."
+
+msgid "В этой записи не сохранён исходный срок задачи. Сравнение с текущим сроком недоступно."
+msgstr "This record has no saved original task deadline. It cannot be compared with the current deadline."
+
+msgid "← К моим подопечным"
+msgstr "← Back to my exchange students"
+
+msgid "Не задан"
+msgstr "Not set"

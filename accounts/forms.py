@@ -3,6 +3,8 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 from django.conf import settings
+import re
+from django.core.validators import EmailValidator
 
 from .models import Invitation, OneTimeCode, User
 
@@ -178,8 +180,46 @@ class ResetConfirmForm(forms.Form):
 
 
 class StudentProfileForm(forms.Form):
-    """обязательная анкета студента (пока только имя)."""
-    full_name = forms.CharField(max_length=150, label=ui_lazy('Имя и фамилия'))
+    """Анкета студента: имя и настройки доставки уведомлений."""
+
+    full_name = forms.CharField(
+        max_length=150, label=ui_lazy('Имя и фамилия'))
+    notification_channel = forms.ChoiceField(
+        choices=User.NotificationChannel.choices,
+        label=ui_lazy('Канал уведомлений'))
+    notification_address = forms.CharField(
+        max_length=150, required=False,
+        label=ui_lazy('Адрес доставки'),
+        help_text=ui_lazy('Для email — адрес почты, для Telegram — @username. '
+                          'Пусто — почта аккаунта.'))
+    notification_timezone = forms.CharField(
+        max_length=64, required=False,
+        label=ui_lazy('Часовой пояс для уведомлений'),
+        help_text=ui_lazy('Например Europe/Moscow. Пусто — пояс вуза по этапу задачи.'))
+
+    def clean_notification_timezone(self):
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        value = self.cleaned_data["notification_timezone"].strip()
+        if value:
+            try:
+                ZoneInfo(value)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise forms.ValidationError(
+                    ui_lazy('Неизвестный часовой пояс.'))
+        return value
+
+    def clean_notification_address(self):
+        value = self.cleaned_data["notification_address"].strip()
+        channel = self.cleaned_data.get("notification_channel")
+        if not value:
+            return value
+        if channel == User.NotificationChannel.EMAIL:
+            EmailValidator()(value)  # стандартное сообщение Django
+        elif channel == User.NotificationChannel.TELEGRAM:
+            if not re.fullmatch(r"@?[A-Za-z0-9_]{5,32}", value):
+                raise forms.ValidationError(
+                    ui_lazy('Укажите Telegram в виде @username.'))
+        return value
 
 
 class BuddyProfileForm(forms.Form):
