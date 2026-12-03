@@ -978,3 +978,31 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--focus); }
 .welcome-actions a {
   text-transform: lowercase;
 }
+
+/* Remaining system labels on task and review screens. */
+.task-action > .catalog-name,
+.task-state-message,
+.role-fieldset label,
+.ui-value {
+  text-transform: lowercase;
+}
+
+
+
+/* Подписи на странице помощи */
+section[aria-labelledby="help-heading"] > .auth-message,
+section[aria-labelledby="help-heading"] .catalog-name {
+  text-transform: lowercase;
+}
+
+/* Заголовки разделов профиля и канал уведомлений */
+section[aria-labelledby="profile-heading"] .catalog-name,
+#id_notification_channel,
+#id_notification_channel option {
+  text-transform: lowercase;
+}
+
+/* Название маршрута сохраняет исходное написание */
+section[aria-labelledby="help-heading"] > .auth-message > strong {
+  text-transform: none;
+}

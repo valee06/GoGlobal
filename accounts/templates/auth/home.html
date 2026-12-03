@@ -113,7 +113,7 @@
       aria-label="{% if ui_language == 'en' %}Student actions{% else %}Действия студента{% endif %}"
     >
       <a class="secondary-button" href="{% url 'profile_student' %}?lang={{ ui_language|urlencode }}">
-        {% if ui_language == "en" %}Profile and notifications{% else %}Профиль и уведомления{% endif %}
+        {% if ui_language == "en" %}Profile settings{% else %}Настройки профиля{% endif %}
       </a>
       <a class="secondary-button" href="{% url 'reminders:mine' %}?lang={{ ui_language|urlencode }}">
         {% if ui_language == "en" %}My reminders{% else %}Мои напоминания{% endif %}
