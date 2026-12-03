@@ -26,6 +26,41 @@
 
   {% include "exchange/_messages.html" %}
 
+  {% if user.role == "student" and user.pk == participation.student_id %}
+    <section class="catalog-item" aria-labelledby="curator-contact-heading">
+      <h2 class="auth-heading" id="curator-contact-heading">
+        {% if ui_language == "en" %}Your curator{% else %}Ваш куратор{% endif %}
+      </h2>
+      {% with curator=participation.curator %}
+        {% if curator and curator.is_active and curator.is_approved and curator.role == "curator" and curator.email %}
+          <dl class="catalog-details">
+            <div>
+              <dt>{% if ui_language == "en" %}Name{% else %}Имя{% endif %}</dt>
+              <dd>{{ curator.full_name|default:curator.email }}</dd>
+            </div>
+            <div>
+              <dt>{% if ui_language == "en" %}Email{% else %}Почта{% endif %}</dt>
+              <dd><a href="mailto:{{ curator.email }}">{{ curator.email }}</a></dd>
+            </div>
+          </dl>
+          <nav class="auth-navigation" aria-label="{% if ui_language == 'en' %}Contact your curator{% else %}Связь с куратором{% endif %}">
+            <a class="secondary-button" href="mailto:{{ curator.email }}">
+              {% if ui_language == "en" %}Email your curator{% else %}Написать куратору{% endif %}
+            </a>
+          </nav>
+        {% else %}
+          <p class="task-state-message">
+            {% if ui_language == "en" %}
+              Your curator's contact details are currently unavailable.
+            {% else %}
+              Контакты вашего куратора пока недоступны.
+            {% endif %}
+          </p>
+        {% endif %}
+      {% endwith %}
+    </section>
+  {% endif %}
+
   <ul class="catalog-list">
     {% for entry in entries %}
       <li class="catalog-item">

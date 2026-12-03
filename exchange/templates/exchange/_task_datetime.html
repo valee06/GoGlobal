@@ -5,5 +5,5 @@
     <span>({{ zone }}, UTC{{ local|date:"O" }})</span>
   {% endwith %}
 {% else %}
-  {% translate "Не задан" %}
+  <span class="ui-value">{% translate "Не задан" %}</span>
 {% endif %}
