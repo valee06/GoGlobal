@@ -261,7 +261,11 @@
       </a>
     {% endif %}
     {% if participation and not participation.is_completed and not participation.route.is_archived %}
+      {% if user.is_approved and user.is_active %}
+        {% if user.role == "student" or user.role == "buddy" %}
       <a class="secondary-button" href="{% url 'ai:ask' participation.pk %}?lang={{ ui_language|urlencode }}">{% translate "ИИ-помощник" %}</a>
+        {% endif %}
+      {% endif %}
       <a class="secondary-button" href="{% url 'exchange:help_page' participation.pk %}?lang={{ ui_language|urlencode }}">{% translate "К кому обратиться" %}</a>
     {% endif %}
     {% if user.role == "curator" %}

@@ -14,7 +14,7 @@ from django.views.decorators.http import require_http_methods
 
 from accounts.models import User
 from exchange.models import ExchangeParticipation
-from exchange.permissions import can_view_participation, is_active_buddy, is_active_curator
+from exchange.permissions import can_view_participation, is_active_buddy
 from exchange.services import ai_knowledge_context, published_instructions
 
 from .budget import generate_with_budget
@@ -25,6 +25,16 @@ from .yandex import Result
 
 CONTEXT_IDS = re.compile(r"^\[([0-9]+)\] ", re.MULTILINE)
 ANSWER_IDS = re.compile(r"\[([0-9]+)\]")
+
+
+def _can_use_assistant(user):
+    """AI access is separate from permission to view an exchange participation."""
+    return (
+        user.is_authenticated
+        and user.is_active
+        and user.is_approved
+        and user.role in (User.Role.STUDENT, User.Role.BUDDY)
+    )
 
 
 def _denied(request):
@@ -72,6 +82,8 @@ def _fallback(reason):
 @require_http_methods(["GET"])
 def workspace(request):
     user = request.user
+    if not _can_use_assistant(user):
+        return _denied(request)
     participations = ExchangeParticipation.objects.filter(
         is_completed=False, route__is_archived=False,
     ).select_related("student", "route", "curator")
@@ -79,8 +91,6 @@ def workspace(request):
         if not user.profile_complete:
             return redirect("profile_student")
         participations = participations.filter(student=user)
-    elif is_active_curator(user):
-        participations = participations.filter(curator=user)
     elif is_active_buddy(user):
         participations = participations.filter(
             buddy_assignments__buddy=user,
@@ -99,6 +109,8 @@ def workspace(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def ask(request, participation_pk):
+    if not _can_use_assistant(request.user):
+        return _denied(request)
     participation = get_object_or_404(
         ExchangeParticipation.objects.select_related("route", "student", "curator"),
         pk=participation_pk, is_completed=False, route__is_archived=False,
