@@ -168,6 +168,16 @@ class PersonalTaskTests(TestCase):
         self.assertEqual(PersonalTask.objects.count(), 1)
         self.assertEqual(
             AuditEvent.objects.filter(operation="task.assign").count(), 1)
+    def test_assign_rejects_stale_participation_after_completion(self):
+        stale_participation = ExchangeParticipation.objects.get(pk=self.p.pk)
+        complete_exchange(self.curator, self.p)
+
+        with self.assertRaises(PermissionDenied_):
+            assign_task(self.curator, stale_participation, self.item1)
+
+        self.assertFalse(PersonalTask.objects.filter(
+            participation_id=self.p.pk,
+        ).exists())
 
     def test_assign_rejects_foreign_item(self):
         with self.assertRaises(ValueError):
@@ -268,6 +278,21 @@ class PersonalTaskTests(TestCase):
         self.assertEqual(task.due_at, new_due)  # срок сохранён
         event = AuditEvent.objects.get(operation="deadline.change", result="error")
         self.assertEqual(event.reason_code, "mail_unknown")
+
+    def test_deadline_change_rejects_stale_task_after_completion(self):
+        task, _ = assign_task(self.curator, self.p, self.item1, self.future)
+        stale_task = PersonalTask.objects.select_related(
+            "participation", "item",
+        ).get(pk=task.pk)
+        complete_exchange(self.curator, self.p)
+
+        with self.assertRaises(PermissionDenied_):
+            set_task_deadline(
+                self.curator, stale_task, self.future + timedelta(days=3),
+            )
+
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, self.future)
 
     def test_deadline_change_denied_for_student(self):
         task, _ = assign_task(self.curator, self.p, self.item1)
@@ -901,16 +926,24 @@ class BuddyLifecycleTests(TestCase):
                 participation=self.p, ended_at__isnull=True).count(), 1)
 
     def test_end_assignment_idempotent_and_audited(self):
-        a1 = assign_buddy(self.curator, self.p, self.b1)
-        end_assignment(self.curator, a1)
-        ended_at = a1.ended_at
-        end_assignment(self.curator, a1)  # повтор безопасен
-        a1.refresh_from_db()
-        self.assertEqual(a1.ended_at, ended_at)
+        assignment = assign_buddy(self.curator, self.p, self.b1)
+        stale_assignment = BuddyAssignment.objects.get(pk=assignment.pk)
+
+        end_assignment(self.curator, assignment)
+        first_ended_at = assignment.ended_at
+        self.assertIsNotNone(first_ended_at)
+
+        end_assignment(self.curator, stale_assignment)
+
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.ended_at, first_ended_at)
+        self.assertEqual(stale_assignment.ended_at, first_ended_at)
         self.assertEqual(
-            AuditEvent.objects.filter(operation="buddy.assign").count(), 1)
+            AuditEvent.objects.filter(operation="buddy.assign").count(), 1,
+        )
         self.assertEqual(
-            AuditEvent.objects.filter(operation="buddy.end").count(), 1)
+            AuditEvent.objects.filter(operation="buddy.end").count(), 1,
+        )
 
     def test_ended_at_not_before_assigned_at(self):
         a1 = assign_buddy(self.curator, self.p, self.b1)
@@ -1268,19 +1301,33 @@ class StageChangeServiceTests(TestCase):
         self.assertTrue(task_s.is_archived)
 
     def test_complete_exchange_schedules_cleanup_once(self):
-        """завершение ставит участие в очередь очистки."""
-        complete_exchange(self.curator, self.p)
+        stale_participation = ExchangeParticipation.objects.get(pk=self.p.pk)
+
+        completed = complete_exchange(self.curator, self.p)
+        first_completed_at = completed.completed_at
+
+        with self.assertRaises(PermissionDenied_):
+            complete_exchange(self.curator, stale_participation)
+
+        self.p.refresh_from_db()
+        self.assertTrue(self.p.is_completed)
+        self.assertEqual(self.p.completed_at, first_completed_at)
+
         event = AuditEvent.objects.get(operation="privacy.cleanup_scheduled")
         self.assertEqual(event.object_type, "participation")
         self.assertEqual(event.object_id, str(self.p.pk))
         self.assertEqual(event.reason_code, "exchange_completed")
         self.assertEqual(event.actor_id, self.curator.id)
-        # повторное завершение невозможно — дублей в журнале не бывает
-        self.p.refresh_from_db()
+
+    def test_completed_exchange_rejects_changes_from_stale_instance(self):
+        stale = ExchangeParticipation.objects.get(pk=self.p.pk)
+        complete_exchange(self.curator, self.p)
+
         with self.assertRaises(PermissionDenied_):
-            complete_exchange(self.curator, self.p)
-        self.assertEqual(AuditEvent.objects.filter(
-            operation="privacy.cleanup_scheduled").count(), 1)
+            change_stage(self.curator, stale, Stage.STAY)
+
+        with self.assertRaises(PermissionDenied_):
+            change_route(self.curator, stale, self.route)
 
 
 class InstructionServiceTests(TestCase):

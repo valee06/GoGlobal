@@ -967,3 +967,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--focus); }
 .secondary-button {
   font-size: 20px;
 }
+
+
+.welcome-title,
+.brand {
+  text-transform: none;
+}
+
+
+.welcome-actions a {
+  text-transform: lowercase;
+}

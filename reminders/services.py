@@ -12,6 +12,7 @@ from django.core.validators import validate_email
 from django.db import connection, models, transaction
 
 from exchange.models import PersonalTask, TaskStatus
+from exchange.services import lock_personal_task
 
 from .clocks import SystemClock
 from .models import Reminder, ReminderStatus
@@ -82,14 +83,9 @@ def reserve_due_reminder(reminder_id, *, channel_available, clock=None):
         if task_id is None:
             return None
 
-        # Как в планировщике: сначала блокируем задачу, затем напоминание.
-        task = (
-            PersonalTask.objects.select_for_update()
-            .select_related("participation__student", "participation__route", "item")
-            .filter(pk=task_id)
-            .first()
-        )
-        if task is None:
+        try:
+            task = lock_personal_task(task_id)
+        except PersonalTask.DoesNotExist:
             return None
 
         reminder = (

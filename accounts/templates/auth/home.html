@@ -35,6 +35,16 @@
     <strong>{{ user.email }}</strong>
   </p>
 
+  {% if user.is_approved and user.is_active %}
+    {% if user.role == "student" or user.role == "buddy" %}
+    <nav class="auth-navigation" aria-label="{% if ui_language == 'en' %}AI assistant{% else %}ИИ-помощник{% endif %}">
+      <a class="secondary-button" href="{% url 'ai:home' %}?lang={{ ui_language|urlencode }}">
+        {% if ui_language == "en" %}AI assistant{% else %}ИИ-помощник{% endif %}
+      </a>
+    </nav>
+  {% endif %}
+  {% endif %}
+
   {% if user.role == "curator" and user.is_approved %}
     <nav
       class="auth-navigation"
@@ -102,6 +112,13 @@
       class="auth-navigation"
       aria-label="{% if ui_language == 'en' %}Student actions{% else %}Действия студента{% endif %}"
     >
+      <a class="secondary-button" href="{% url 'profile_student' %}?lang={{ ui_language|urlencode }}">
+        {% if ui_language == "en" %}Profile and notifications{% else %}Профиль и уведомления{% endif %}
+      </a>
+      <a class="secondary-button" href="{% url 'reminders:mine' %}?lang={{ ui_language|urlencode }}">
+        {% if ui_language == "en" %}My reminders{% else %}Мои напоминания{% endif %}
+      </a>
+
       <a class="secondary-button" href="{% url 'exchange:my_tasks' %}">
         {% if ui_language == "en" %}My tasks{% else %}Мои задачи{% endif %}
       </a>
@@ -145,5 +162,14 @@
       </a>
     </nav>
   {% endif %}
+  <nav class="auth-navigation" aria-label="{% if ui_language == 'en' %}Personal data{% else %}Персональные данные{% endif %}">
+    <a href="{% url 'consent_revoke' %}?lang={{ ui_language|urlencode }}">
+      {% if user.consent_revoked_at %}
+        {% if ui_language == "en" %}Consent withdrawal status{% else %}Статус отзыва согласия{% endif %}
+      {% else %}
+        {% if ui_language == "en" %}Withdraw personal data consent{% else %}Отозвать согласие на обработку персональных данных{% endif %}
+      {% endif %}
+    </a>
+  </nav>
 </section>
 {% endblock %}

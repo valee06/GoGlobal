@@ -584,14 +584,23 @@ def profile_student(request):
     )
 
     if request.method == "POST" and form.is_valid():
-        user.full_name = form.cleaned_data["full_name"]
-        user.notification_channel = form.cleaned_data["notification_channel"]
-        user.notification_address = form.cleaned_data["notification_address"]
-        user.notification_timezone = form.cleaned_data["notification_timezone"]
-        user.save(update_fields=[
-            "full_name", "notification_channel",
-            "notification_address", "notification_timezone",
-        ])
+        profile_data = {
+            "full_name": form.cleaned_data["full_name"],
+            "notification_channel": form.cleaned_data["notification_channel"],
+            "notification_address": form.cleaned_data["notification_address"],
+            "notification_timezone": form.cleaned_data["notification_timezone"],
+        }
+        updated = User.objects.filter(
+            pk=user.pk,
+            is_active=True,
+            anonymized_at__isnull=True,
+        ).update(**profile_data)
+
+        if not updated:
+            return redirect("home")
+
+        for field, value in profile_data.items():
+            setattr(user, field, value)
 
         notification_fields = (
             "notification_channel",
@@ -601,9 +610,10 @@ def profile_student(request):
         if any(field in form.changed_data for field in notification_fields):
             recalculate_student_reminders(user)
 
+        messages.success(request, ui_gettext("Профиль и настройки уведомлений сохранены."))
         return redirect("home")
 
-    return render(request, "auth/form.html", {
+    return render(request, "auth/student_profile.html", {
         "form": form,
         "heading": ui_gettext("Анкета студента"),
         "button": ui_gettext("Сохранить"),
@@ -803,6 +813,10 @@ def consent_revoke(request):
     отдельной процедурой по расписанию.
     """
     if request.method == "POST":
-        revoke_consent(request.user, request.user)
-        return redirect("home")
+        changed = revoke_consent(request.user, request.user)
+        if changed:
+            messages.success(request, ui_gettext("Отзыв согласия зафиксирован. Запрос на обезличивание зарегистрирован."))
+        else:
+            messages.info(request, ui_gettext("Согласие уже было отозвано."))
+        return redirect("consent_revoke")
     return render(request, "auth/consent_revoke_confirm.html")
