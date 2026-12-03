@@ -1,0 +1,13 @@
+
+.venv/
+.git/
+.vscode/
+temp_dir/
+.env
+__pycache__/
+*.py[cod]
+.DS_Store
+
+.env.*
+!.env.example
+!.env.backup.example

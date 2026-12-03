@@ -1,0 +1,99 @@
+{% extends "auth/base.html" %}
+
+{% block title %}
+  {% if ui_language == "en" %}
+    End buddy assignment
+  {% else %}
+    Завершение назначения buddy
+  {% endif %}
+  — GoGlobal
+{% endblock %}
+
+{% block content %}
+<section class="auth-card" aria-labelledby="end-heading">
+  <h1 id="end-heading" class="auth-heading">
+    {% if ui_language == "en" %}
+      End this buddy assignment?
+    {% else %}
+      Завершить назначение buddy?
+    {% endif %}
+  </h1>
+
+  <dl class="catalog-details">
+    <div>
+      <dt>
+        {% if ui_language == "en" %}
+          Student
+        {% else %}
+          Студент
+        {% endif %}
+      </dt>
+      <dd>
+        {{ assignment.participation.student.full_name|default:assignment.participation.student.email }}
+      </dd>
+    </div>
+
+    <div>
+      <dt>Buddy</dt>
+      <dd>
+        {{ assignment.buddy.full_name|default:assignment.buddy.email }}
+      </dd>
+    </div>
+  </dl>
+
+  <p class="auth-message">
+    {% if ui_language == "en" %}
+      The buddy will lose access to this student through this assignment.
+      The assignment history will be preserved.
+      The buddy’s account will remain active.
+    {% else %}
+      Помощник потеряет доступ к этому подопечному
+      по данному назначению. История назначения сохранится.
+      Учётная запись buddy останется активной.
+    {% endif %}
+  </p>
+
+  <p class="auth-message">
+    {% if ui_language == "en" %}
+      If the student is at the Stay stage, assign another buddy
+      to continue reviewing tasks.
+      The curator does not automatically become the reviewer for this stage.
+    {% else %}
+      Если студент находится на этапе пребывания,
+      назначьте другого buddy для дальнейшей проверки задач.
+      Куратор не становится проверяющим этого этапа автоматически.
+    {% endif %}
+  </p>
+
+  <form
+    method="post"
+    action="{% url 'exchange:end_assignment' assignment.pk %}?lang={{ ui_language|urlencode }}"
+  >
+    {% csrf_token %}
+
+    <button class="primary-button" type="submit">
+      {% if ui_language == "en" %}
+        End assignment
+      {% else %}
+        Завершить назначение
+      {% endif %}
+    </button>
+  </form>
+
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
+  >
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:student_list' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% if ui_language == "en" %}
+        Cancel
+      {% else %}
+        Отмена
+      {% endif %}
+    </a>
+  </nav>
+</section>
+{% endblock %}

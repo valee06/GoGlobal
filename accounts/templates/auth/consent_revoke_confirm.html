@@ -1,0 +1,26 @@
+{% extends "auth/base.html" %}
+{% load i18n static %}
+{% block title %}{% translate "Отзыв согласия" %} — GoGlobal{% endblock %}
+{% block content %}
+<section class="auth-card" aria-labelledby="consent-heading">
+  <h1 class="auth-heading" id="consent-heading">{% translate "Отзыв согласия" %}</h1>
+  {% include "exchange/_messages.html" %}
+  {% if user.consent_revoked_at %}
+    <p class="task-state-message" role="status">{% translate "Согласие уже отозвано." %}</p>
+    <p>{% translate "Дата отзыва" %}: {{ user.consent_revoked_at|date:"d.m.Y H:i T" }}</p>
+    <p class="auth-message">{% translate "Запрос на обезличивание зарегистрирован. Это не означает мгновенного удаления данных." %}</p>
+  {% else %}
+    <p class="auth-message">{% translate "Вы можете отозвать согласие на обработку персональных данных." %}</p>
+    <p class="task-state-message">{% translate "После отзыва автоматические напоминания станут недоступны. Будет зарегистрирован запрос на обезличивание профиля; сам отзыв не удаляет данные мгновенно." %}</p>
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      <button class="primary-button" type="submit" data-loading-label="{% translate 'Сохраняем…' %}">{% translate "Подтвердить отзыв согласия" %}</button>
+    </form>
+  {% endif %}
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "← В кабинет" %}</a>
+    <a href="{% url 'auth:personal_data_consent' %}?lang={{ ui_language|urlencode }}" target="_blank" rel="noopener">{% translate "Прочитать текст согласия" %}</a>
+  </nav>
+</section>
+<script src="{% static 'accounts/js/auth-submit.js' %}?v=1" defer></script>
+{% endblock %}

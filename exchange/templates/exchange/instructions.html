@@ -1,0 +1,112 @@
+{% extends "auth/base.html" %}
+
+{% block title %}
+  {% if ui_language == "en" %}Instructions{% else %}Инструкции{% endif %}
+  — {{ route.name }} — GoGlobal
+{% endblock %}
+
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="instructions-heading">
+  <h1 id="instructions-heading" class="auth-heading">
+    {% if ui_language == "en" %}
+      Instructions
+    {% else %}
+      Инструкции
+    {% endif %}
+  </h1>
+
+  {% include "exchange/_messages.html" %}
+
+  <dl class="catalog-details">
+    <div>
+      <dt>
+        {% if ui_language == "en" %}Route{% else %}Маршрут{% endif %}
+      </dt>
+      <dd>{{ route.name }}</dd>
+    </div>
+  </dl>
+
+  <ul class="catalog-list">
+    {% for row in rows %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ row.instruction.title }}</h2>
+
+        {% if row.stale %}
+          <div class="form-alert" role="alert">
+            {% if ui_language == "en" %}
+              This material is awaiting a currency review.
+              Confirm the current requirements with your curator.
+            {% else %}
+              Материал ожидает перепроверки актуальности.
+              Уточните действующие требования у куратора.
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <div class="instruction-text">
+          {{ row.instruction.body|linebreaksbr }}
+        </div>
+
+        <dl class="catalog-details">
+          <div>
+            <dt>
+              {% if ui_language == "en" %}Source{% else %}Источник{% endif %}
+            </dt>
+            <dd>{{ row.instruction.source }}</dd>
+          </div>
+
+          <div>
+            <dt>
+              {% if ui_language == "en" %}
+                Last verified
+              {% else %}
+                Проверена
+              {% endif %}
+            </dt>
+            <dd>
+              {% if row.instruction.verified_at %}
+                {{ row.instruction.verified_at|date:"d.m.Y H:i" }}
+              {% elif ui_language == "en" %}
+                Not specified
+              {% else %}
+                Не указана
+              {% endif %}
+            </dd>
+          </div>
+        </dl>
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <p class="catalog-name">
+          {% if ui_language == "en" %}
+            No published instructions yet
+          {% else %}
+            Опубликованных инструкций пока нет
+          {% endif %}
+        </p>
+
+        <p>
+          {% if ui_language == "en" %}
+            Instructions will appear here after the curator publishes them.
+          {% else %}
+            Инструкции появятся после публикации куратором.
+          {% endif %}
+        </p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav
+    class="auth-navigation"
+    aria-label="{% if ui_language == 'en' %}Navigation{% else %}Навигация{% endif %}"
+  >
+    <a class="secondary-button" href="{% url 'home' %}">
+      {% if ui_language == "en" %}
+        My account
+      {% else %}
+        В кабинет
+      {% endif %}
+    </a>
+  </nav>
+</section>
+{% endblock %}

@@ -53,7 +53,6 @@ coverage.xml
 cover/
 
 # Translations
-*.mo
 *.pot
 
 # Django stuff:
@@ -218,3 +217,28 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# Django generated files
+staticfiles/
+media/
+
+# Local database backup
+goglobal_backup_before_migration_fix.sql
+*.backup.sql
+
+# Backup configuration and storage
+.env.backup
+backups/
+
+# Local source copies
+*.before-smtp-restore
+
+
+.env.restore

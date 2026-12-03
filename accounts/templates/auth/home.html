@@ -1,0 +1,175 @@
+{% extends "auth/base.html" %}
+
+{% block title %}
+  {% if ui_language == "en" %}My account{% else %}Личный кабинет{% endif %}
+  — GoGlobal
+{% endblock %}
+
+{% block content %}
+<section class="auth-card" aria-labelledby="account-heading">
+  <h1 id="account-heading" class="auth-heading">
+    {% if ui_language == "en" %}
+      My account
+    {% else %}
+      Личный кабинет
+    {% endif %}
+  </h1>
+
+  {% if messages %}
+    {% for notice in messages %}
+      <div
+        class="notice {{ notice.tags }}"
+        role="{% if notice.level >= 40 %}alert{% else %}status{% endif %}"
+      >
+        {{ notice }}
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <p class="auth-message">
+    {% if ui_language == "en" %}
+      You are logged in as
+    {% else %}
+      Вы вошли как
+    {% endif %}
+    <strong>{{ user.email }}</strong>
+  </p>
+
+  {% if user.is_approved and user.is_active %}
+    {% if user.role == "student" or user.role == "buddy" %}
+    <nav class="auth-navigation" aria-label="{% if ui_language == 'en' %}AI assistant{% else %}ИИ-помощник{% endif %}">
+      <a class="secondary-button" href="{% url 'ai:home' %}?lang={{ ui_language|urlencode }}">
+        {% if ui_language == "en" %}AI assistant{% else %}ИИ-помощник{% endif %}
+      </a>
+    </nav>
+  {% endif %}
+  {% endif %}
+
+  {% if user.role == "curator" and user.is_approved %}
+    <nav
+      class="auth-navigation"
+      aria-label="{% if ui_language == 'en' %}Curator actions{% else %}Действия куратора{% endif %}"
+    >
+      <a class="secondary-button" href="{% url 'exchange:student_list' %}">
+        {% if ui_language == "en" %}My students{% else %}Мои студенты{% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:task_review_queue' %}">
+        {% if ui_language == "en" %}
+          Tasks to review
+        {% else %}
+          Очередь проверки задач
+        {% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:university_list' %}">
+        {% if ui_language == "en" %}Universities{% else %}Вузы{% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:route_list' %}">
+        {% if ui_language == "en" %}
+          Exchange routes
+        {% else %}
+          Маршруты обмена
+        {% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'auth:invitations' %}">
+        {% if ui_language == "en" %}
+          Student invitations
+        {% else %}
+          Приглашения студентов
+        {% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:instruction_list' %}">
+        {% if ui_language == "en" %}
+          Manage instructions
+        {% else %}
+          Управление инструкциями
+        {% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:category_list' %}">
+        {% if ui_language == "en" %}
+          Help categories
+        {% else %}
+          Категории помощи
+        {% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:contact_list' %}">
+        {% if ui_language == "en" %}
+          Help contacts
+        {% else %}
+          Контакты ответственных
+        {% endif %}
+      </a>
+    </nav>
+
+    {% elif user.role == "student" %}
+    <nav
+      class="auth-navigation"
+      aria-label="{% if ui_language == 'en' %}Student actions{% else %}Действия студента{% endif %}"
+    >
+      <a class="secondary-button" href="{% url 'profile_student' %}?lang={{ ui_language|urlencode }}">
+        {% if ui_language == "en" %}Profile settings{% else %}Настройки профиля{% endif %}
+      </a>
+      <a class="secondary-button" href="{% url 'reminders:mine' %}?lang={{ ui_language|urlencode }}">
+        {% if ui_language == "en" %}My reminders{% else %}Мои напоминания{% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:my_tasks' %}">
+        {% if ui_language == "en" %}My tasks{% else %}Мои задачи{% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:my_buddy' %}">
+        {% if ui_language == "en" %}My buddy{% else %}Мой buddy{% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:my_help' %}">
+        {% if ui_language == "en" %}
+          Where to get help
+        {% else %}
+          К кому обратиться
+        {% endif %}
+      </a>
+    </nav>
+
+  {% elif user.role == "buddy" and user.is_approved %}
+    <nav
+      class="auth-navigation"
+      aria-label="{% if ui_language == 'en' %}Buddy actions{% else %}Действия buddy{% endif %}"
+    >
+      <a class="secondary-button" href="{% url 'exchange:buddy_wards' %}">
+        {% if ui_language == "en" %}
+          My exchange students
+        {% else %}
+          Мои подопечные
+        {% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'exchange:task_review_queue' %}">
+        {% if ui_language == "en" %}
+          Tasks to review
+        {% else %}
+          Очередь проверки задач
+        {% endif %}
+      </a>
+
+      <a class="secondary-button" href="{% url 'profile_buddy' %}">
+        {% if ui_language == "en" %}My profile{% else %}Мой профиль{% endif %}
+      </a>
+    </nav>
+  {% endif %}
+  <nav class="auth-navigation" aria-label="{% if ui_language == 'en' %}Personal data{% else %}Персональные данные{% endif %}">
+    <a href="{% url 'consent_revoke' %}?lang={{ ui_language|urlencode }}">
+      {% if user.consent_revoked_at %}
+        {% if ui_language == "en" %}Consent withdrawal status{% else %}Статус отзыва согласия{% endif %}
+      {% else %}
+        {% if ui_language == "en" %}Withdraw personal data consent{% else %}Отозвать согласие на обработку персональных данных{% endif %}
+      {% endif %}
+    </a>
+  </nav>
+</section>
+{% endblock %}

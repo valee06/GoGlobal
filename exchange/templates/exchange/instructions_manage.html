@@ -1,0 +1,146 @@
+{% extends "auth/base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Инструкции маршрутов — GoGlobal" %}{% endblock %}
+
+{% block content %}
+<section class="auth-card catalog-card" aria-labelledby="instructions-heading">
+  <h1 id="instructions-heading" class="auth-heading">
+    {% translate "Инструкции маршрутов" %}
+  </h1>
+
+  {% include "exchange/_messages.html" %}
+
+  <p class="auth-message">
+    {% translate "Подготовьте материал в черновике и опубликуйте после проверки. Для создания новой инструкции откройте нужный маршрут." %}
+  </p>
+
+  <a
+    class="secondary-button"
+    href="{% url 'exchange:route_list' %}?lang={{ ui_language|urlencode }}"
+  >
+    {% translate "Выбрать маршрут" %}
+  </a>
+
+  <ul class="catalog-list">
+    {% for instruction in instructions %}
+      <li class="catalog-item">
+        <h2 class="catalog-name">{{ instruction.title }}</h2>
+
+        <p>
+          <span class="instruction-status instruction-status--{{ instruction.status }}">
+            {% translate instruction.get_status_display %}
+          </span>
+        </p>
+
+        {% if instruction.status == "draft" %}
+          <p class="field-help">
+            {% translate "Черновик не отображается студентам и buddy." %}
+          </p>
+        {% elif instruction.status == "archived" %}
+          <p class="field-help">
+            {% translate "Инструкция исключена из опубликованных материалов." %}
+          </p>
+        {% endif %}
+
+        <dl class="catalog-details">
+          <div>
+            <dt>{% translate "Маршрут" %}</dt>
+            <dd>{{ instruction.route.name }}</dd>
+          </div>
+
+          <div>
+            <dt>{% translate "Источник" %}</dt>
+            <dd>{% if instruction.source %}{{ instruction.source }}{% else %}{% translate "Не указан" %}{% endif %}</dd>
+          </div>
+
+          <div>
+            <dt>{% translate "Проверена" %}</dt>
+            <dd>
+              {% if instruction.verified_at %}
+                {{ instruction.verified_at|date:"d.m.Y H:i" }}
+              {% else %}
+                {% translate "Дата не указана" %}
+              {% endif %}
+            </dd>
+          </div>
+        </dl>
+
+        {% if instruction.body %}
+          <details class="instruction-preview">
+            <summary>{% translate "Показать текст инструкции" %}</summary>
+            <div>{{ instruction.body|linebreaksbr }}</div>
+          </details>
+        {% else %}
+          <p class="field-help">{% translate "Текст инструкции пока не заполнен." %}</p>
+        {% endif %}
+
+        {% if instruction.status == "published" and instruction.is_stale %}
+          <p class="form-alert">
+            {% translate "Требуется перепроверка актуальности." %}
+          </p>
+        {% endif %}
+
+        {% if instruction.status != "archived" %}
+          <div class="auth-navigation">
+            <a
+              class="secondary-button"
+              href="{% url 'exchange:instruction_edit' instruction.pk %}?lang={{ ui_language|urlencode }}"
+            >
+              {% translate "Редактировать" %}
+            </a>
+
+            {% if instruction.status == "draft" %}
+              {% if instruction.is_publishable %}
+                <form
+                  method="post"
+                  action="{% url 'exchange:instruction_publish' instruction.pk %}?lang={{ ui_language|urlencode }}"
+                >
+                  {% csrf_token %}
+                  <button class="primary-button" type="submit">
+                    {% translate "Опубликовать" %}
+                  </button>
+                </form>
+              {% else %}
+                <p class="field-help">
+                  {% translate "Для публикации заполните текст, источник и дату проверки актуальности." %}
+                </p>
+              {% endif %}
+            {% endif %}
+
+            <form
+              method="post"
+              action="{% url 'exchange:instruction_archive' instruction.pk %}?lang={{ ui_language|urlencode }}"
+            >
+              {% csrf_token %}
+              <button class="secondary-button" type="submit">
+                {% translate "В архив" %}
+              </button>
+            </form>
+          </div>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="catalog-empty">
+        <p class="catalog-name">{% translate "Инструкций пока нет" %}</p>
+        <p>
+          {% translate "Откройте маршрут и нажмите «Добавить инструкцию»." %}
+        </p>
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
+    <a
+      class="secondary-button"
+      href="{% url 'exchange:review_due' %}?lang={{ ui_language|urlencode }}"
+    >
+      {% translate "Перепроверка актуальности" %}
+    </a>
+
+    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
+      {% translate "В кабинет" %}
+    </a>
+  </nav>
+</section>
+{% endblock %}
