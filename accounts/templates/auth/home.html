@@ -35,12 +35,14 @@
     <strong>{{ user.email }}</strong>
   </p>
 
-  {% if user.is_approved %}
+  {% if user.is_approved and user.is_active %}
+    {% if user.role == "student" or user.role == "buddy" %}
     <nav class="auth-navigation" aria-label="{% if ui_language == 'en' %}AI assistant{% else %}ИИ-помощник{% endif %}">
       <a class="secondary-button" href="{% url 'ai:home' %}?lang={{ ui_language|urlencode }}">
         {% if ui_language == "en" %}AI assistant{% else %}ИИ-помощник{% endif %}
       </a>
     </nav>
+  {% endif %}
   {% endif %}
 
   {% if user.role == "curator" and user.is_approved %}
