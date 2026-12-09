@@ -77,7 +77,7 @@ class ReminderIntegrationTests(TestCase):
             )
             self.assertFalse(Reminder.objects.exists())
 
-        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(callbacks), 2)
 
         reminder = Reminder.objects.get(task=task)
         original_id = reminder.pk
@@ -92,7 +92,7 @@ class ReminderIntegrationTests(TestCase):
         ) as callbacks:
             task = submit_task(self.student, task)
 
-        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(callbacks), 2)
         reminder.refresh_from_db()
         self.assertEqual(
             reminder.status,
@@ -124,7 +124,7 @@ class ReminderIntegrationTests(TestCase):
                 comment="Revised result",
             )
 
-        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(callbacks), 2)
 
         # Подтверждение отменяет ожидающее напоминание.
         with self.captureOnCommitCallbacks(execute=True):

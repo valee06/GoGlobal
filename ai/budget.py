@@ -36,6 +36,8 @@ def _safe_result(result):
 def generate_with_budget(*, adapter, question, context):
     if not adapter.config.enabled:
         return Result("disabled")
+    if isinstance(context, str) and not context.strip():
+        return Result("no_context")
     # A caller's rollback must never undo a reservation after a paid request.
     if connection.in_atomic_block or not connection.get_autocommit():
         return Result("transaction_not_allowed")

@@ -5,7 +5,6 @@
 <section class="auth-card catalog-card" aria-labelledby="reminders-heading">
   <h1 class="auth-heading" id="reminders-heading">{% translate "Мои напоминания" %}</h1>
   <p class="auth-message">{% translate "Здесь показаны последние 100 записей планирования и отправки ваших напоминаний." %}</p>
-  <p class="field-help">{% translate "В текущем прототипе автоматическая отправка напоминаний ещё не подключена. Сохранённые настройки и запланированное время не означают отправку сообщения." %}</p>
   {% if user.consent_revoked_at %}<p class="task-state-message">{% translate "Согласие отозвано. Автоматические напоминания после отзыва недоступны." %}</p>
   {% elif not planning_enabled %}<p class="task-state-message">{% translate "Планирование напоминаний сейчас выключено. Ниже могут отображаться ранее созданные записи." %}</p>{% endif %}
   <ul class="catalog-list">
@@ -20,7 +19,7 @@
           <div><dt>{% translate "Состояние напоминания" %}</dt><dd>
             {% if reminder.status == "scheduled" %}{% translate "Запланировано" %}
             {% elif reminder.status == "processing" %}{% translate "Отправка обрабатывается" %}
-            {% elif reminder.status == "sent" %}{% translate "Принято SMTP-сервером" %}
+            {% elif reminder.status == "sent" %}{% translate "Отправлено" %}
             {% elif reminder.status == "failed" %}{% translate "Ошибка отправки" %}
             {% elif reminder.status == "cancelled" %}{% translate "Отменено" %}
             {% else %}{% translate "Результат отправки неизвестен" %}{% endif %}
@@ -31,7 +30,7 @@
         {% elif not reminder.has_deadline_snapshot %}
           <p class="field-help">{% translate "В этой записи не сохранён исходный срок задачи. Сравнение с текущим сроком недоступно." %}</p>
         {% endif %}
-        {% if reminder.status == "sent" %}<p class="field-help">{% translate "Принятие SMTP-сервером не подтверждает получение или прочтение письма." %}</p>
+        {% if reminder.status == "sent" %}<p class="field-help">{% translate "Если письмо не пришло, проверьте папку «Спам»." %}</p>
         {% elif reminder.status == "delivery_unknown" %}<p class="field-help">{% translate "Нет подтверждённого результата. Автоматическая повторная отправка не выполняется." %}</p>
         {% elif reminder.status == "scheduled" and reminder.task.status == "awaiting_confirmation" %}<p class="field-help">{% translate "Задача на проверке: отправка напоминания приостановлена." %}</p>{% endif %}
         {% if not reminder.task.is_archived and not reminder.task.participation.is_completed and reminder.task.item.stage == reminder.task.participation.current_stage %}

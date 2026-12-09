@@ -584,14 +584,23 @@ def profile_student(request):
     )
 
     if request.method == "POST" and form.is_valid():
-        user.full_name = form.cleaned_data["full_name"]
-        user.notification_channel = form.cleaned_data["notification_channel"]
-        user.notification_address = form.cleaned_data["notification_address"]
-        user.notification_timezone = form.cleaned_data["notification_timezone"]
-        user.save(update_fields=[
-            "full_name", "notification_channel",
-            "notification_address", "notification_timezone",
-        ])
+        profile_data = {
+            "full_name": form.cleaned_data["full_name"],
+            "notification_channel": form.cleaned_data["notification_channel"],
+            "notification_address": form.cleaned_data["notification_address"],
+            "notification_timezone": form.cleaned_data["notification_timezone"],
+        }
+        updated = User.objects.filter(
+            pk=user.pk,
+            is_active=True,
+            anonymized_at__isnull=True,
+        ).update(**profile_data)
+
+        if not updated:
+            return redirect("home")
+
+        for field, value in profile_data.items():
+            setattr(user, field, value)
 
         notification_fields = (
             "notification_channel",

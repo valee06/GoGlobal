@@ -651,6 +651,31 @@ class StudentNotificationSettingsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         recalculate.assert_not_called()
 
+    @patch("accounts.views.recalculate_student_reminders")
+    def test_stale_profile_request_cannot_restore_anonymized_data(self, recalculate):
+        from django.test import RequestFactory
+
+        from .views import profile_student
+
+        request = RequestFactory().post("/profile/student/", {
+            "full_name": "Имя из старой анкеты",
+            "notification_channel": "email",
+            "notification_address": "notify@example.com",
+            "notification_timezone": "Europe/Moscow",
+        })
+        request.user = self.user
+
+        anonymize_student(self.user.pk)
+        response = profile_student(request)
+
+        self.assertEqual(response.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.anonymized_at)
+        self.assertEqual(self.user.full_name, "")
+        self.assertEqual(self.user.notification_address, "")
+        self.assertEqual(self.user.notification_timezone, "")
+        recalculate.assert_not_called()
+
 
 from exchange.models import (
     ChecklistItem,
@@ -713,8 +738,15 @@ class ConsentRevocationTests(TestCase):
 
     def test_revoke_schedules_cleanup(self):
         """Отзыв согласия один раз фиксирует запрос на очистку."""
+        stale_user = User.objects.get(pk=self.user.pk)
+
         self.assertTrue(revoke_consent(self.user, self.user))
-        self.assertFalse(revoke_consent(self.user, self.user))
+        first_revoked_at = self.user.consent_revoked_at
+
+        self.assertFalse(revoke_consent(stale_user, stale_user))
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.consent_revoked_at, first_revoked_at)
 
         events = AuditEvent.objects.filter(
             object_type="user",
@@ -735,7 +767,7 @@ class ConsentRevocationTests(TestCase):
             task=task, status=ReminderStatus.SCHEDULED).exists())
         self.assertTrue(Reminder.objects.filter(
             task=task, status=ReminderStatus.CANCELLED).exists())
-        
+
     def test_anonymize_student_preserves_task_history(self):
         task = self._task_with_reminder()
         task.submission_comment = self.user.email
