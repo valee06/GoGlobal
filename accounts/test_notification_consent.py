@@ -1,5 +1,5 @@
 from unittest.mock import patch
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils.translation import override
 from accounts.models import User
@@ -139,6 +139,7 @@ class NotificationDeliveryConsentTests(TransactionTestCase):
         set_task_deadline(self.curator, self.task, timezone.now()+timedelta(hours=4))
         send.assert_called_once()
 
+    @override_settings(REMINDERS_PLANNING_ENABLED=True)
     def test_revocation_cancels_scheduled_and_worker_does_not_send(self):
         from django.core import mail
         self.assertIsNone(recalculate_task(self.task.pk, channel_available=True))
