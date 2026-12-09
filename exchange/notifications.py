@@ -148,24 +148,35 @@ def send_task_submitted(task_id, submitted_at):
         if not address:
             return
 
-        student_name = student.full_name.strip() or "Студент"
         url = (
             f"{settings.SITE_URL.rstrip('/')}"
             f"/exchange/tasks/{task.pk}/"
         )
 
-        result = send_email(
-            address,
-            "GoGlobal: задача ожидает вашей проверки",
-            (
+        if recipient.role == User.Role.BUDDY:
+            # buddy — уведомления только на английском
+            student_name = student.full_name.strip() or "Student"
+            subject = "GoGlobal: a task is waiting for your review"
+            message = (
+                f"Student {student_name} submitted the task "
+                f"\"{task.item.title}\" for review.\n\n"
+                "Open the task card to see the result and either "
+                "confirm completion or return it for revision.\n\n"
+                f"Open the task: {url}\n"
+            )
+        else:
+            student_name = student.full_name.strip() or "Студент"
+            subject = "GoGlobal: задача ожидает вашей проверки"
+            message = (
                 f"Студент {student_name} отправил на проверку "
                 f"задачу «{task.item.title}».\n\n"
                 "Откройте карточку, чтобы посмотреть результат "
                 "и подтвердить выполнение или вернуть задачу "
                 "на доработку.\n\n"
                 f"Открыть задачу: {url}\n"
-            ),
-        )
+            )
+
+        result = send_email(address, subject, message)
 
         if result is not MailResult.ACCEPTED:
             logger.warning(

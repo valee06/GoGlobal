@@ -138,6 +138,32 @@ class PersonalTaskTests(TestCase):
         advance_stage(self.curator, self.p)
         self.p.refresh_from_db()
         assign_buddy(self.curator, self.p, self.buddy)
+    
+    def test_submit_emails_curator_in_russian_on_preparation(self):
+        """Письмо о задаче на проверке куратору — на русском."""
+        self.curator.email_verified = True
+        self.curator.save(update_fields=["email_verified"])
+        task, _ = assign_task(self.curator, self.p, self.item1)
+        with self.captureOnCommitCallbacks(execute=True):
+            submit_task(self.student, task)
+        self.assertEqual(len(mail.outbox), 1)
+        letter = mail.outbox[0]
+        self.assertEqual(letter.to, [self.curator.email])
+        self.assertIn("ожидает вашей проверки", letter.subject)
+
+    def test_submit_emails_buddy_in_english_on_stay(self):
+        """Buddy — письмо только на английском."""
+        self.buddy.email_verified = True
+        self.buddy.save(update_fields=["email_verified"])
+        self._move_to_stay()
+        task, _ = assign_task(self.buddy, self.p, self.item_stage2)
+        with self.captureOnCommitCallbacks(execute=True):
+            submit_task(self.student, task)
+        self.assertEqual(len(mail.outbox), 1)
+        letter = mail.outbox[0]
+        self.assertEqual(letter.to, [self.buddy.email])
+        self.assertIn("waiting for your review", letter.subject)
+        self.assertIn("submitted the task", letter.body)
 
     # ограничения и назначение 
 
