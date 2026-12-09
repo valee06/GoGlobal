@@ -320,6 +320,8 @@ def set_task_deadline(user, task, due_at):
         is_archived=False,
         participation__is_completed=False,
         participation__student__is_active=True,
+        participation__student__notifications_enabled=True,
+        participation__student__notification_channel="email",
         participation__student__consent_revoked_at__isnull=True,
         participation__student__anonymized_at__isnull=True,
     ).exists():

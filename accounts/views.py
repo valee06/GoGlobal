@@ -577,6 +577,7 @@ def profile_student(request):
         "notification_channel": user.notification_channel,
         "notification_address": user.notification_address,
         "notification_timezone": user.notification_timezone,
+        "notifications_enabled": user.notifications_enabled,
     }
     form = StudentProfileForm(
         request.POST if request.method == "POST" else None,
@@ -586,8 +587,6 @@ def profile_student(request):
     if request.method == "POST" and form.is_valid():
         profile_data = {
             "full_name": form.cleaned_data["full_name"],
-            "notification_channel": form.cleaned_data["notification_channel"],
-            "notification_address": form.cleaned_data["notification_address"],
             "notification_timezone": form.cleaned_data["notification_timezone"],
         }
         updated = User.objects.filter(
@@ -601,6 +600,9 @@ def profile_student(request):
 
         for field, value in profile_data.items():
             setattr(user, field, value)
+
+        from .notification_preferences import save_notification_preferences
+        save_notification_preferences(user, form.cleaned_data)
 
         notification_fields = (
             "notification_channel",

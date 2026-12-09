@@ -17,7 +17,7 @@
     <p class="field-help">{% translate "Сохранение настроек не отправляет пробное сообщение и не подтверждает доставку." %}</p>
     {% include "auth/_profile_field.html" with field=form.notification_channel %}
     {% include "auth/_profile_field.html" with field=form.notification_address %}
-    <p class="field-help">{% translate "Выбор Telegram сохраняется в профиле. Автоматическая отправка в Telegram пока недоступна." %}</p>
+    {% include "auth/_profile_field.html" with field=form.notifications_enabled %}
     {% include "auth/_profile_field.html" with field=form.notification_timezone %}
     <button type="submit" class="primary-button" data-loading-label="{% translate 'Сохраняем…' %}">{% translate "Сохранить" %}</button>
   </form>

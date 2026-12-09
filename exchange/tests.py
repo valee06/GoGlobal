@@ -10,7 +10,7 @@ from .services import assign_buddy
 def user(email, role, approved=True, full_name="Тестовый Пользователь"):
     return User.objects.create_user(
         email=email, password="Passw0rd!", role=role, is_approved=approved,
-        full_name=full_name)
+        full_name=full_name, notifications_enabled=True)
 
 
 class ConstraintTests(TestCase):
@@ -266,6 +266,8 @@ class PersonalTaskTests(TestCase):
         self.assertEqual(event.object_id, str(task.pk))
 
     def test_deadline_change_sends_email_with_new_date(self):
+        self.student.email_verified = True
+        self.student.save(update_fields=["email_verified"])
         task, _ = assign_task(self.curator, self.p, self.item1, self.future)
         new_due = self.future + timedelta(days=3)
         set_task_deadline(self.curator, task, new_due)
@@ -1890,6 +1892,8 @@ class StageTimezoneTests(TestCase):
             timezone.datetime(2026, 12, 25, 7, 0, tzinfo=ZoneInfo("UTC")))
 
     def test_deadline_email_shows_stage_tz_with_label(self):
+        self.student.email_verified = True
+        self.student.save(update_fields=["email_verified"])
         task, _ = assign_task(self.curator, self.p, self.item_p)
         set_task_deadline(self.curator, task, self.due_utc)
         body = mail.outbox[-1].body

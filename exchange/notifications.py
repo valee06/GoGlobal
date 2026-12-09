@@ -36,6 +36,7 @@ def send_task_assigned(task_id):
             or task.item.is_archived
             or task.item.route_id != task.participation.route_id
             or task.item.stage != task.participation.current_stage
+            or not student.can_receive_notifications
             or not student.is_active
             or not student.is_approved
             or not student.email_verified
@@ -137,14 +138,15 @@ def send_task_submitted(task_id, submitted_at):
             return
 
         if (
-            not is_responsible_for_task(recipient, task)
+            not recipient.can_receive_notifications
+            or not is_responsible_for_task(recipient, task)
             or not recipient.email_verified
             or recipient.consent_revoked_at is not None
             or recipient.anonymized_at is not None
         ):
             return
 
-        address = recipient.email.strip()
+        address = recipient.notification_address.strip() or recipient.email.strip()
         if not address:
             return
 
@@ -220,6 +222,7 @@ def send_task_reviewed(task_id, reviewed_at):
                 TaskStatus.CONFIRMED,
                 TaskStatus.NEEDS_REVISION,
             )
+            or not student.can_receive_notifications
             or not student.is_active
             or not student.is_approved
             or not student.email_verified
@@ -302,7 +305,8 @@ def send_participation_changed(
         student = participation.student
 
         if (
-            not student.is_active
+            not student.can_receive_notifications
+            or not student.is_active
             or not student.is_approved
             or not student.email_verified
             or student.consent_revoked_at is not None

@@ -1,0 +1,4 @@
+<nav class="curator-tabs" aria-label="{% if ui_language == 'en' %}Students and invitations{% else %}Студенты и приглашения{% endif %}">
+  <a href="{% url 'exchange:student_list' %}?lang={{ ui_language|urlencode }}" {% if not invitations_tab %}aria-current="page"{% endif %}>{% if ui_language == "en" %}student list{% else %}список студентов{% endif %}</a>
+  <a href="{% url 'auth:invitations' %}?lang={{ ui_language|urlencode }}" {% if invitations_tab %}aria-current="page"{% endif %}>{% if ui_language == "en" %}invitations{% else %}приглашения{% endif %}</a>
+</nav>
