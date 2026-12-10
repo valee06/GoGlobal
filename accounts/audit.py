@@ -11,6 +11,7 @@ logger = logging.getLogger("accounts")
 
 ALLOWED_OPERATIONS = {
     "auth.login",
+    "notifications.preferences",
     "auth.approval_requested",
     "access.denied",
     "buddy.assign",

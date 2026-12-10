@@ -123,6 +123,8 @@ def send_deadline_changed(task, display_tz=None) -> MailResult:
     с явной подписью пояса, чтобы время не читалось двусмысленно.
     """
     student = task.participation.student
+    if not student.can_receive_notifications:
+        return MailResult.REJECTED
     if task.due_at:
         local_due = (timezone.localtime(task.due_at, display_tz)
                      if display_tz is not None
@@ -147,4 +149,4 @@ def send_deadline_changed(task, display_tz=None) -> MailResult:
             f"Новый срок: {due or 'не установлен'}\n\n"
             f"Открыть задачу: {url}\n"
         )
-    return send_email(student.email, subject, message)
+    return send_email(student.notification_address.strip() or student.email.strip(), subject, message)

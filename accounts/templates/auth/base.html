@@ -1,4 +1,5 @@
-{% load static %}
+{% load static curator_ui %}
+{% curator_workspace as curator_ui %}
 <!DOCTYPE html>
 <html lang="{{ ui_language|default:'ru' }}">
 <head>
@@ -24,9 +25,13 @@
     rel="stylesheet"
     href="{% static 'accounts/css/auth.css' %}?v=26"
   >
+  {% if curator_ui %}
+    <link rel="stylesheet" href="{% static 'accounts/css/curator.css' %}?v=1">
+    <script src="{% static 'accounts/js/curator.js' %}?v=1" defer></script>
+  {% endif %}
 </head>
 
-<body class="{% if hide_header %}entry-page{% endif %}">
+<body class="{% if hide_header %}entry-page{% endif %}{% if curator_ui %} curator-workspace{% endif %}">
   <a class="skip-link" href="#main-content">
     {% if ui_language == "en" %}
       Skip to content
@@ -76,6 +81,8 @@
             </a>
           </nav>
         {% endif %}
+
+        {% if curator_ui %}{% include "auth/_curator_bell.html" %}{% endif %}
 
         <a
           class="header-account-link"
@@ -135,6 +142,8 @@
       </div>
     {% endif %}
   </header>
+
+  {% if curator_ui %}{% include "auth/_curator_sidebar.html" %}{% endif %}
 
   <main id="main-content" class="auth-layout" tabindex="-1">
     {% block content %}{% endblock %}

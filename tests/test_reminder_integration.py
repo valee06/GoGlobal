@@ -35,6 +35,7 @@ class ReminderIntegrationTests(TestCase):
             role=User.Role.CURATOR,
             is_approved=True,
             email_verified=True,
+            notifications_enabled=True,
         )
         self.student = User.objects.create_user(
             email="d09-integration-student@example.invalid",
@@ -43,6 +44,7 @@ class ReminderIntegrationTests(TestCase):
             role=User.Role.STUDENT,
             is_approved=True,
             email_verified=True,
+            notifications_enabled=True,
         )
 
         first = University.objects.create(name="Integration From")
@@ -77,7 +79,7 @@ class ReminderIntegrationTests(TestCase):
             )
             self.assertFalse(Reminder.objects.exists())
 
-        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(callbacks), 2)
 
         reminder = Reminder.objects.get(task=task)
         original_id = reminder.pk
@@ -92,7 +94,7 @@ class ReminderIntegrationTests(TestCase):
         ) as callbacks:
             task = submit_task(self.student, task)
 
-        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(callbacks), 2)
         reminder.refresh_from_db()
         self.assertEqual(
             reminder.status,
@@ -124,7 +126,7 @@ class ReminderIntegrationTests(TestCase):
                 comment="Revised result",
             )
 
-        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(callbacks), 2)
 
         # Подтверждение отменяет ожидающее напоминание.
         with self.captureOnCommitCallbacks(execute=True):
