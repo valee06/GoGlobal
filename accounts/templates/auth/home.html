@@ -6,6 +6,9 @@
 {% endblock %}
 
 {% block content %}
+{% if curator_ui %}
+  {% include "auth/_curator_home.html" %}
+{% else %}
 <section class="auth-card" aria-labelledby="account-heading">
   <h1 id="account-heading" class="auth-heading">
     {% if ui_language == "en" %}
@@ -171,5 +174,9 @@
       {% endif %}
     </a>
   </nav>
+  <nav class="auth-navigation" aria-label="{% if ui_language == 'en' %}Notifications{% else %}Уведомления{% endif %}">
+    <a class="secondary-button" href="{% url 'auth:notification_preferences' %}?lang={{ ui_language|urlencode }}">{% if ui_language == "en" %}notification preferences{% else %}настройки уведомлений{% endif %}</a>
+  </nav>
 </section>
+{% endif %}
 {% endblock %}

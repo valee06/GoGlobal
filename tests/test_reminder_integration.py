@@ -35,6 +35,7 @@ class ReminderIntegrationTests(TestCase):
             role=User.Role.CURATOR,
             is_approved=True,
             email_verified=True,
+            notifications_enabled=True,
         )
         self.student = User.objects.create_user(
             email="d09-integration-student@example.invalid",
@@ -43,6 +44,7 @@ class ReminderIntegrationTests(TestCase):
             role=User.Role.STUDENT,
             is_approved=True,
             email_verified=True,
+            notifications_enabled=True,
         )
 
         first = University.objects.create(name="Integration From")

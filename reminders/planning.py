@@ -23,6 +23,7 @@ def task_is_eligible(task, *, channel_available):
         and task.due_at is not None
         and channel_available
         and bool(student.email.strip())
+        and student.can_receive_notifications
         and student.is_active
         and student.is_approved
         and student.email_verified

@@ -58,6 +58,7 @@ class PlanningTests(TransactionTestCase):
             role=User.Role.CURATOR,
             is_approved=True,
             email_verified=True,
+            notifications_enabled=True,
         )
         self.student = User.objects.create_user(
             email="d09-student@example.invalid",
@@ -66,6 +67,7 @@ class PlanningTests(TransactionTestCase):
             role=User.Role.STUDENT,
             is_approved=True,
             email_verified=True,
+            notifications_enabled=True,
         )
         first = University.objects.create(name="D09 From")
         second = University.objects.create(name="D09 To")

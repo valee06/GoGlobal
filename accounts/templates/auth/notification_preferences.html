@@ -1,0 +1,16 @@
+{% extends "auth/base.html" %}
+{% block title %}{% if ui_language == "en" %}notifications{% else %}уведомления{% endif %} — GoGlobal{% endblock %}
+{% block content %}
+<section class="auth-card" aria-labelledby="preferences-heading">
+  <h1 id="preferences-heading" class="auth-heading">{% if ui_language == "en" %}notification preferences{% else %}настройки уведомлений{% endif %}</h1>
+  {% for notice in messages %}<div class="notice {{ notice.tags }}" role="status">{{ notice }}</div>{% endfor %}
+  <p class="field-help">{% if ui_language == "en" %}Without consent, task and exchange notifications will not be sent. Registration and password recovery codes remain available.{% else %}Без согласия письма о задачах и обмене не отправляются. Коды регистрации и восстановления пароля продолжают работать.{% endif %}</p>
+  {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <form method="post" class="auth-form" novalidate>
+    {% csrf_token %}
+    {% for field in form %}{% include "auth/_profile_field.html" with field=field %}{% endfor %}
+    <button class="primary-button" type="submit">{% if ui_language == "en" %}save{% else %}сохранить{% endif %}</button>
+  </form>
+  <nav class="auth-navigation"><a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% if ui_language == "en" %}back to my account{% else %}в кабинет{% endif %}</a></nav>
+</section>
+{% endblock %}

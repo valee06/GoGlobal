@@ -65,6 +65,9 @@ def anonymize_student(student_id):
     student.full_name = ""
     student.first_name = ""
     student.last_name = ""
+    student.notifications_enabled = False
+    student.notifications_consented_at = None
+    student.notifications_revoked_at = None
     student.notification_address = ""
     student.notification_channel = ""
     student.notification_timezone = ""
@@ -76,6 +79,7 @@ def anonymize_student(student_id):
     student.anonymized_at = now
     student.save(update_fields=[
         "email", "full_name", "first_name", "last_name",
+        "notifications_enabled", "notifications_consented_at", "notifications_revoked_at",
         "notification_address", "notification_channel",
         "notification_timezone", "last_login", "email_verified",
         "is_active", "is_approved", "password", "anonymized_at",
