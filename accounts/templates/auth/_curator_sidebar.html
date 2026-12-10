@@ -1,0 +1,11 @@
+<aside class="curator-sidebar" aria-label="{% if ui_language == 'en' %}Curator workspace{% else %}Кабинет куратора{% endif %}">
+  <p class="curator-sidebar-label">{% if ui_language == "en" %}curator workspace{% else %}кабинет куратора{% endif %}</p>
+  <nav class="curator-menu" aria-label="{% if ui_language == 'en' %}Main navigation{% else %}Основные разделы{% endif %}">
+    <a href="{% url 'home' %}?section=students&amp;lang={{ ui_language|urlencode }}" {% if curator_ui.section == 'students' %}aria-current="page"{% endif %}>{% include "auth/_curator_icon.html" with icon="students" %}<span>{% if ui_language == "en" %}students{% else %}студенты{% endif %}</span></a>
+    <a href="{% url 'home' %}?section=exchange&amp;lang={{ ui_language|urlencode }}" {% if curator_ui.section == 'exchange' %}aria-current="page"{% endif %}>{% include "auth/_curator_icon.html" with icon="exchange" %}<span>{% if ui_language == "en" %}exchange{% else %}обмен{% endif %}</span></a>
+    <a href="{% url 'home' %}?section=notifications&amp;lang={{ ui_language|urlencode }}" {% if curator_ui.section == 'notifications' %}aria-current="page"{% endif %}>{% include "auth/_curator_icon.html" with icon="notifications" %}<span>{% if ui_language == "en" %}notifications{% else %}уведомления{% endif %}</span>{% if curator_ui.review_count %}<span class="curator-menu-count">{{ curator_ui.review_count }}</span>{% endif %}</a>
+    <a href="{% url 'home' %}?section=help&amp;lang={{ ui_language|urlencode }}" {% if curator_ui.section == 'help' %}aria-current="page"{% endif %}>{% include "auth/_curator_icon.html" with icon="help" %}<span>{% if ui_language == "en" %}help{% else %}помощь{% endif %}</span></a>
+    <a class="curator-settings-link" href="{% url 'home' %}?section=settings&amp;lang={{ ui_language|urlencode }}" {% if curator_ui.section == 'settings' %}aria-current="page"{% endif %}>{% include "auth/_curator_icon.html" with icon="settings" %}<span>{% if ui_language == "en" %}settings{% else %}настройки{% endif %}</span></a>
+  </nav>
+  <div class="curator-account-caption"><strong>{{ user.full_name|default:user.email }}</strong><span>{% if ui_language == "en" %}program curator{% else %}куратор программы{% endif %}</span></div>
+</aside>

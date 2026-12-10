@@ -72,6 +72,7 @@ class D10DataPreparationTests(TestCase):
                 is_active=True,
                 is_approved=True,
                 email_verified=True,
+            notifications_enabled=True,
                 consent_version="synthetic-test",
                 consented_at=anchor,
             )

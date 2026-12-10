@@ -12,6 +12,9 @@
     {% translate "Приглашения студентов" %}
   </h1>
 
+  {% include "exchange/_messages.html" %}
+  {% include "auth/_curator_student_tabs.html" with invitations_tab=True %}
+
   <p class="auth-message">
     {% translate "Создайте код и передайте его студенту. При регистрации студент введёт его в поле «Код куратора». Срок действия кода — 7 дней." %}
   </p>

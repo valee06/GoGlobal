@@ -51,6 +51,19 @@ class User(AbstractUser):
     # настройки доставки уведомлений. Пустой timezone — пояс
     # вуза по этапу задачи (контракт напоминаний); пустой address —
     # почта аккаунта.
+    notifications_enabled = models.BooleanField(default=False)
+    notifications_consented_at = models.DateTimeField(null=True, blank=True)
+    notifications_revoked_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def can_receive_notifications(self):
+        return (
+            self.notifications_enabled
+            and self.is_active and self.is_approved and self.email_verified
+            and self.consent_revoked_at is None and self.anonymized_at is None
+            and self.notification_channel == self.NotificationChannel.EMAIL
+        )
+
     notification_timezone = models.CharField(max_length=64, blank=True)
     notification_channel = models.CharField(
         max_length=10, choices=NotificationChannel.choices,

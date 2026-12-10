@@ -179,6 +179,9 @@ class ResetConfirmForm(forms.Form):
         return cleaned
 
 
+from .notification_preferences import consent_field
+
+
 class StudentProfileForm(forms.Form):
     """Анкета студента: имя и настройки доставки уведомлений."""
 
@@ -196,6 +199,18 @@ class StudentProfileForm(forms.Form):
         max_length=64, required=False,
         label=ui_lazy('Часовой пояс для уведомлений'),
         help_text=ui_lazy('Например Europe/Moscow. Пусто — пояс вуза по этапу задачи.'))
+
+    notifications_enabled = forms.BooleanField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["notification_channel"].choices = [("email", "Email")]
+        from django.utils.translation import get_language
+        self.fields["notification_address"].help_text = (
+            "Leave empty to use your account email."
+            if (get_language() or "ru").startswith("en") else "Пусто — почта аккаунта."
+        )
+        self.fields["notifications_enabled"] = consent_field()
 
     def clean_notification_timezone(self):
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError

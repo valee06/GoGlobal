@@ -10,7 +10,9 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import connection, models, transaction
+from django.utils import timezone
 
+from exchange.timezones import task_zoneinfo
 from exchange.models import PersonalTask, TaskStatus
 from exchange.services import lock_personal_task
 
@@ -204,11 +206,43 @@ def send_due_reminder(reminder_id, *, clock=None):
         result = DeliveryResult(DeliveryOutcome.FAILED, "no_longer_eligible")
     else:
         try:
+            now = (clock or SystemClock()).now()
+            zone = task_zoneinfo(task)
+            deadline = timezone.localtime(task.due_at, zone)
+            deadline_text = deadline.strftime("%d.%m.%Y в %H:%M")
+
+            remaining_seconds = (task.due_at - now).total_seconds()
+
+            if remaining_seconds <= 0:
+                remaining_text = "Срок сдачи уже истёк."
+            else:
+                # Округляем вверх, чтобы до наступления срока
+                # не показывать «осталось 0 минут».
+                total_minutes = int(
+                    (remaining_seconds + 59) // 60
+                )
+                hours, minutes = divmod(total_minutes, 60)
+
+                if total_minutes == 1440:
+                    remaining_text = "До окончания срока остались 1 сутки."
+                else:
+                    remaining_text = (
+                        "До окончания срока осталось: "
+                        f"{hours} ч {minutes} мин."
+                    )
+
+            task_url = (
+                f"{settings.SITE_URL.rstrip('/')}"
+                f"/exchange/tasks/{task.pk}/"
+            )
+
             accepted = send_mail(
-                subject="GoGlobal: напоминание о задаче",
+                subject=f"GoGlobal: скоро срок сдачи — {task.item.title}",
                 message=(
-                    "У вас есть задача в GoGlobal. "
-                    "Откройте список задач, чтобы посмотреть срок."
+                    f"Срок сдачи задачи «{task.item.title}» "
+                    f"заканчивается {deadline_text} ({zone.key}).\n\n"
+                    f"{remaining_text}\n\n"
+                    f"Открыть задачу: {task_url}\n"
                 ),
                 from_email=None,
                 recipient_list=[recipient],

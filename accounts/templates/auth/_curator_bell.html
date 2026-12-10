@@ -1,0 +1,13 @@
+<details class="curator-bell">
+  <summary class="header-account-link" aria-label="{% if ui_language == 'en' %}Open notifications{% else %}Открыть уведомления{% endif %}">
+    {% include "auth/_curator_icon.html" with icon="notifications" %}
+    {% if curator_ui.review_count %}<span class="curator-bell-count">{{ curator_ui.review_count }}</span>{% endif %}
+  </summary>
+  <div class="curator-bell-panel">
+    <h2>{% if ui_language == "en" %}notifications{% else %}уведомления{% endif %}</h2>
+    <a href="{% url 'exchange:task_review_queue' %}?lang={{ ui_language|urlencode }}">{% if ui_language == "en" %}tasks to review{% else %}задачи на проверке{% endif %}<strong>{{ curator_ui.review_count }}</strong></a>
+    {% for task in curator_ui.review_tasks|slice:':3' %}<p>{{ task.participation.student.full_name|default:task.participation.student.email }}<span>{{ task.item.title }}</span></p>{% empty %}<p>{% if ui_language == "en" %}no tasks awaiting your review{% else %}задач на проверке пока нет{% endif %}</p>{% endfor %}
+    <a href="{% url 'home' %}?section=notifications&amp;tab=reminders&amp;lang={{ ui_language|urlencode }}">{% if ui_language == "en" %}student task reminders{% else %}напоминания студентам{% endif %}<strong>{{ curator_ui.reminder_count }}</strong></a>
+    <a class="curator-bell-all" href="{% url 'home' %}?section=notifications&amp;lang={{ ui_language|urlencode }}">{% if ui_language == "en" %}all notifications →{% else %}все уведомления →{% endif %}</a>
+  </div>
+</details>

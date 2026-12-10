@@ -1,10 +1,12 @@
 from django.urls import path
 
 from . import views
+from .notification_preferences import notification_preferences
 
 app_name = "auth"
 
 urlpatterns = [
+    path("notification-preferences/", notification_preferences, name="notification_preferences"),
         path(
         "choose/<str:mode>/",
         views.entry_page,

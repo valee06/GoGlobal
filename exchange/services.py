@@ -1,3 +1,4 @@
+from functools import partial
 from django.utils.translation import gettext as ui_gettext
 from django.db import transaction
 from django.utils import timezone
@@ -9,6 +10,13 @@ from .models import (
     BuddyAssignment, ExchangeParticipation, HelpRouting, Instruction,
     InstructionStatus, PersonalTask, ProblemCategory, ResponsibleContact,
     Stage, TaskStatus,
+)
+
+from .notifications import (
+    send_task_assigned,
+    send_task_submitted,
+    send_task_reviewed,
+    send_participation_changed,
 )
 from .permissions import (can_assign_item, can_edit_participation,
                           can_view_participation, is_active_buddy,
@@ -82,7 +90,16 @@ def change_stage(user, participation, new_stage, *, forward_only=False):
             result="success", actor_id=user.id, object_id=participation.pk,
             reason_code=f"from_{old_stage}_to_{new_stage}",
         )
-    # напоминания архивных задач больше не нужны (E04);
+        transaction.on_commit(
+            partial(
+                send_participation_changed,
+                participation.pk,
+                event="stage",
+                expected=new_stage,
+                previous=old_stage,
+            )
+        )
+    # напоминания архивных задач больше не нужны;
     # сбой планировщика не откатывает смену этапа
     for task_id in archived_ids:
         recalculate_reminders(task_id)
@@ -128,6 +145,14 @@ def complete_exchange(user, participation):
             result="success", actor_id=user.id,
             object_id=participation.pk,
             reason_code="exchange_completed",
+        )
+        transaction.on_commit(
+            partial(
+                send_participation_changed,
+                participation.pk,
+                event="completed",
+                expected=participation.completed_at,
+            )
         )
     # напоминания по архивным задачам отменяются; сбой планировщика
     # не откатывает завершение обмена
@@ -252,6 +277,9 @@ def assign_task(user, participation, item, due_at=None):
             operation="task.assign", object_type="task",
             result="success", actor_id=user.id, object_id=task.pk,
         )
+        transaction.on_commit(
+            partial(send_task_assigned, task.pk)
+        )
     # пересчёт после фиксации транзакции; сбой планировщика не откатывает назначение
     recalculate_reminders(task.pk)
     return task, True
@@ -292,6 +320,8 @@ def set_task_deadline(user, task, due_at):
         is_archived=False,
         participation__is_completed=False,
         participation__student__is_active=True,
+        participation__student__notifications_enabled=True,
+        participation__student__notification_channel="email",
         participation__student__consent_revoked_at__isnull=True,
         participation__student__anonymized_at__isnull=True,
     ).exists():
@@ -334,11 +364,27 @@ def change_route(user, participation, new_route):
             raise PermissionDenied_(ui_gettext('Только закреплённый куратор меняет маршрут участия'))
         if new_route.pk == participation.route_id:
             return participation
+
+        old_route_name = participation.route.name
         participation.route = new_route
         participation.save(update_fields=['route'])
         archived_ids = list(participation.tasks.filter(is_archived=False).exclude(item__route=new_route).values_list('pk', flat=True))
         if archived_ids:
-            PersonalTask.objects.filter(pk__in=archived_ids).update(is_archived=True, updated_at=timezone.now())
+            PersonalTask.objects.filter(pk__in=archived_ids).update(
+                is_archived=True,
+                updated_at=timezone.now(),
+            )
+
+        transaction.on_commit(
+            partial(
+                send_participation_changed,
+                participation.pk,
+                event="route",
+                expected=new_route.pk,
+                previous=old_route_name,
+            )
+        )
+
     for task_id in archived_ids:
         recalculate_reminders(task_id)
     return participation
@@ -369,6 +415,11 @@ def submit_task(user, task, comment=''):
         task.reviewed_at = None
         task.review_comment = ''
         task.save(update_fields=['status', 'submission_comment', 'submitted_at', 'reviewed_by', 'reviewed_at', 'review_comment', 'updated_at'])
+
+        transaction.on_commit(
+            partial(send_task_submitted, task.pk, task.submitted_at)
+        )
+
     recalculate_reminders(task.pk)
     return task
 
@@ -403,6 +454,9 @@ def review_task(user, task, approve, comment=""):
         record_domain_event(
             operation="task.check", object_type="task",
             result="success", actor_id=user.id, object_id=task.pk,
+        )
+        transaction.on_commit(
+            partial(send_task_reviewed, task.pk, task.reviewed_at)
         )
     # подтверждение прекращает напоминания, возврат пересчитывает расписание;
     # сбой планировщика не откатывает решение

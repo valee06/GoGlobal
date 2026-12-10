@@ -618,13 +618,14 @@ class StudentNotificationSettingsTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.notification_address, "")
 
-    def test_telegram_requires_handle(self):
+    def test_telegram_is_not_available_yet(self):
         response = self._post(notification_channel="telegram",
                               notification_address="https://evil.example")
         self.assertEqual(response.status_code, 200)
         response = self._post(notification_channel="telegram",
                               notification_address="@student_01")
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("notification_channel", response.context["form"].errors)
 
     def test_empty_address_and_timezone_allowed(self):
         response = self._post()
@@ -699,6 +700,7 @@ class ConsentRevocationTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
             email="revoke-student@example.com", password="Strong1!pass",
+            notifications_enabled=True,
             full_name="Студент Отзыв", role=User.Role.STUDENT,
             is_approved=True, email_verified=True,
             consent_version="1", consented_at=timezone.now())
