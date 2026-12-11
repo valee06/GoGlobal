@@ -1,0 +1,10 @@
+.analytics-choice { position: fixed; z-index: 100; bottom: 20px; left: 20px; right: 20px; max-width: 930px; margin: auto; display: flex; align-items: center; gap: 24px; padding: 22px; background: var(--card-bg, #fff); color: var(--ink, #302b4b); border: 1px solid #ded9ef; border-radius: 16px; box-shadow: 0 8px 36px #302b4b26; }
+.analytics-choice[hidden] { display: none; }
+.analytics-choice h2 { font-size: 18px; font-weight: 400; margin: 0 0 9px; }
+.analytics-choice p { font-size: 14px; margin: 0 0 8px; }
+.analytics-choice a { font-size: 13px; }
+.analytics-actions { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+.analytics-actions button { min-height: 44px; padding: 9px 14px; font: inherit; font-size: 14px; color: var(--link, #6050b1); background: white; border: 1px solid #ded9ef; border-radius: 9px; cursor: pointer; }
+.analytics-actions [data-analytics-accept] { color: white; background: var(--focus, #51409a); }
+.analytics-preferences { display: block; margin: 0 auto 22px; max-width: calc(100% - 32px); padding: 5px 8px; font: inherit; font-size: 12px; color: var(--muted, #625d77); border: 0; background: transparent; text-decoration: underline; cursor: pointer; }
+@media (max-width: 600px) { .analytics-choice { left: 10px; right: 10px; bottom: 10px; flex-direction: column; align-items: stretch; gap: 15px; padding: 18px; max-height: calc(100dvh - 20px); overflow-y: auto; } .analytics-actions { flex-direction: row; flex-wrap: wrap; } .analytics-actions button { flex: 1 1 140px; } }
