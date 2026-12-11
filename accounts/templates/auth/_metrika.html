@@ -1,0 +1,12 @@
+{% load static analytics_ui %}
+{% metrika_data as metrika %}
+{% if metrika %}
+{{ metrika|json_script:"gg-metrika-data" }}
+<link rel="stylesheet" href="{% static 'accounts/css/analytics.css' %}?v=1">
+<section id="gg-analytics-choice" class="analytics-choice" aria-label="{% if ui_language == 'en' %}Analytics preferences{% else %}Настройки аналитики{% endif %}" hidden>
+  <div><h2>{% if ui_language == "en" %}help us improve GoGlobal{% else %}помогите улучшить GoGlobal{% endif %}</h2><p>{% if ui_language == "en" %}With your permission, Yandex Metrica will measure page visits and completed actions. We do not send names, email addresses or form contents. Session replay is disabled.{% else %}С вашего разрешения Яндекс Метрика будет учитывать просмотры страниц и выполненные действия. Мы не передаём имена, почту и содержимое форм. Запись визитов отключена.{% endif %}</p><a href="https://yandex.ru/legal/metrica_termsofuse/" target="_blank" rel="noopener noreferrer">{% if ui_language == "en" %}about Yandex Metrica{% else %}об условиях Яндекс Метрики{% endif %}</a></div>
+  <div class="analytics-actions"><button type="button" data-analytics-accept>{% if ui_language == "en" %}allow analytics{% else %}разрешить аналитику{% endif %}</button><button type="button" data-analytics-decline>{% if ui_language == "en" %}decline{% else %}отклонить{% endif %}</button></div>
+</section>
+<button id="gg-analytics-preferences" class="analytics-preferences" type="button">{% if ui_language == "en" %}analytics preferences{% else %}настройки аналитики{% endif %}</button>
+<script src="{% static 'accounts/js/analytics.js' %}?v=1" defer></script>
+{% endif %}
