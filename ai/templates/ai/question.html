@@ -5,11 +5,11 @@
 <section class="auth-card catalog-card" aria-labelledby="ai-heading">
   <h1 class="auth-heading" id="ai-heading">{% translate "ИИ-помощник" %}</h1>
   <p class="auth-message">{% translate "Маршрут обмена" %}: <strong>{{ participation.route.name }}</strong></p>
-  <p class="auth-message">{% translate "Помощник отвечает по актуальным опубликованным инструкциям маршрута. Ответ ИИ может содержать ошибки — сверяйтесь с источниками." %}</p>
+  <p class="auth-message">{% if ui_language == "en" %}Ask about GoGlobal or your exchange route. Check the cited sources.{% else %}Задайте вопрос о GoGlobal или своём маршруте обмена. Сверяйте ответы с источниками.{% endif %}</p>
   {% if not ai_enabled %}
     <p class="task-state-message" role="status">{% translate "ИИ сейчас выключен или не настроен. Инструкции и контакты помощи доступны ниже." %}</p>
   {% endif %}
-  {% if not materials %}
+  {% if not has_route_materials %}
     <p class="task-state-message">{% translate "Для этого маршрута пока нет актуальных опубликованных материалов для ответа. Обратитесь к куратору." %}</p>
   {% endif %}
   <form method="post" class="auth-form" data-ai-form novalidate>
@@ -39,12 +39,14 @@
       <h2 class="catalog-name" id="answer-heading">{% translate "Ответ ИИ" %}</h2>
       <p class="field-help">{% translate "Подготовлен" %}: {{ answered_at|date:"d.m.Y H:i T" }}</p>
       <div class="instruction-text">{{ answer|linebreaksbr }}</div>
-      <h3 class="catalog-name">{% translate "Источники, указанные в ответе" %}</h3>
-      <ul class="catalog-list">
-        {% for material in answer_sources %}
-          {% include "ai/_source.html" %}
-        {% endfor %}
-      </ul>
+      {% if answer_sources %}
+        <h3 class="catalog-name">{% translate "Источники, указанные в ответе" %}</h3>
+        <ul class="catalog-list">
+          {% for material in answer_sources %}
+            {% include "ai/_source.html" %}
+          {% endfor %}
+        </ul>
+      {% endif %}
     </section>
   {% endif %}
   {% if task_question %}

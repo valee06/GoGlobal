@@ -101,13 +101,29 @@ class AIIntegrationTests(TransactionTestCase):
         self.assertEqual(AIRequest.objects.get().reason_code, "ok")
 
     @patch("ai.yandex.build_opener")
-    def test_no_sources_shows_help_without_calling_provider(self, opener):
-        response = self.ask()
+    def test_platform_guide_is_available_without_route_instructions(self, opener):
+        mock_response = opener.return_value.open.return_value.__enter__.return_value
+        mock_response.read.return_value = json.dumps({"result": {
+            "alternatives": [{
+                "status": "ALTERNATIVE_STATUS_FINAL",
+                "message": {"role": "assistant", "text": "ANSWER\nУчитываются подтверждённые задачи. [0]"},
+            }],
+            "usage": {"inputTextTokens": "20", "completionTokens": "5", "totalTokens": "25"},
+        }}).encode()
 
-        self.assertContains(response, 'id="ai-unavailable-heading"')
-        self.assertContains(response, self.help_url)
-        opener.assert_not_called()
-        self.assertFalse(AIRequest.objects.exists())
+        response = self.ask("Я сдал задачу, почему процент тот же?")
+
+        self.assertContains(response, "Учитываются подтверждённые задачи.")
+        self.assertNotContains(response, "[0]")
+        self.assertEqual(response.context["answer_sources"], [])
+        self.assertNotContains(response, "Источники, указанные в ответе")
+        self.assertNotContains(response, "Справка GoGlobal")
+        self.assertFalse(response.context["has_route_materials"])
+        request = opener.return_value.open.call_args.args[0]
+        payload = json.loads(request.data)
+        materials = json.loads(payload["messages"][-1]["text"])["materials"]
+        self.assertIn("Прогресс этапа считает подтверждённые задачи", materials)
+        self.assertNotIn("список закреплённых студентов", materials)
 
     @patch("ai.yandex.build_opener")
     def test_question_not_covered_by_sources_shows_manual_help(self, opener):
