@@ -15,10 +15,12 @@ from django.views.decorators.http import require_http_methods
 from accounts.models import User
 from exchange.models import ExchangeParticipation
 from exchange.permissions import can_view_participation, is_active_buddy
-from exchange.services import ai_knowledge_context, published_instructions
+from exchange.services import ai_knowledge_context, published_instructions, tasks_for_participation
+from exchange.timezones import task_zoneinfo
 
 from .budget import generate_with_budget
 from .configuration import build_adapter
+from .deadlines import deadline_task_title
 from .forms import QuestionForm
 from .yandex import Result
 
@@ -68,6 +70,8 @@ def _fallback(reason):
         return _("ИИ-помощник пока недоступен. Используйте инструкции или обратитесь к ответственному.")
     if reason == "no_context":
         return _("Для этого маршрута пока нет актуальных опубликованных материалов для ответа. Обратитесь к куратору.")
+    if reason == "no_supported_answer":
+        return _("В опубликованных инструкциях маршрута нет подтверждённого ответа. Перейдите в раздел «К кому обратиться».")
     if reason in {"request_limit_reached", "quota_or_rate_limit"}:
         return _("Достигнут лимит запросов к ИИ. Используйте инструкции или обратитесь к ответственному.")
     if reason in {"timeout", "network_error", "provider_unavailable"}:
@@ -112,7 +116,9 @@ def ask(request, participation_pk):
     if not _can_use_assistant(request.user):
         return _denied(request)
     participation = get_object_or_404(
-        ExchangeParticipation.objects.select_related("route", "student", "curator"),
+        ExchangeParticipation.objects.select_related(
+            "route__from_university", "route__to_university", "student", "curator",
+        ),
         pk=participation_pk, is_completed=False, route__is_archived=False,
     )
     if not can_view_participation(request.user, participation):
@@ -139,18 +145,31 @@ def ask(request, participation_pk):
     answer_sources = []
     fallback = ""
     answered_at = None
+    task_question = False
+    task_matches = []
+    task_timezone = None
     if request.method == "POST" and form.is_valid():
-        if adapter is None:
+        question = form.cleaned_data["question"]
+        task_title = deadline_task_title(question)
+        task_question = task_title is not None
+        if task_question:
+            task_matches = [
+                task for task in tasks_for_participation(request.user, participation)
+                if " ".join(task.item.title.split()).casefold() == task_title
+            ]
+            if len(task_matches) == 1:
+                task_timezone = task_zoneinfo(task_matches[0])
+        elif adapter is None:
             result = Result("configuration_error")
         elif not context:
             result = Result("no_context")
         else:
             result = generate_with_budget(
                 adapter=adapter,
-                question=form.cleaned_data["question"],
+                question=question,
                 context=context,
             )
-        if result.reason == "ok":
+        if not task_question and result.reason == "ok":
             cited_ids = {int(value) for value in ANSWER_IDS.findall(result.text)}
             if not cited_ids:
                 result = Result("answer_without_sources")
@@ -160,7 +179,7 @@ def ask(request, participation_pk):
                 answer = result.text
                 answer_sources = [item for item in materials if item["id"] in cited_ids]
                 answered_at = timezone.now()
-        if result.reason != "ok":
+        if not task_question and result.reason != "ok":
             fallback = _fallback(result.reason)
     return render(request, "ai/question.html", {
         "participation": participation,
@@ -171,4 +190,7 @@ def ask(request, participation_pk):
         "answer_sources": answer_sources,
         "answered_at": answered_at,
         "fallback": fallback,
+        "task_question": task_question,
+        "task_matches": task_matches,
+        "task_timezone": task_timezone,
     })

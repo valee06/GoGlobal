@@ -1659,3 +1659,15 @@ msgstr "← Back to my exchange students"
 
 msgid "Не задан"
 msgstr "Not set"
+
+msgid "Срок задачи"
+msgstr "Task deadline"
+
+msgid "Есть несколько задач с таким названием. Выберите нужную."
+msgstr "Several tasks have this title. Select the one you mean."
+
+msgid "Не удалось найти задачу. Введите её название из чек-листа."
+msgstr "Task not found. Enter its title from the checklist."
+
+msgid "В опубликованных инструкциях маршрута нет подтверждённого ответа. Перейдите в раздел «К кому обратиться»."
+msgstr "The published instructions do not contain a supported answer. Open Who to contact for help."

@@ -47,6 +47,26 @@
       </ul>
     </section>
   {% endif %}
+  {% if task_question %}
+    <section class="student-progress" role="status" aria-labelledby="deadline-answer-heading">
+      <h2 class="catalog-name" id="deadline-answer-heading">{% translate "Срок задачи" %}</h2>
+      {% if task_matches|length == 1 %}
+        {% with task=task_matches.0 %}
+          <p>{% include "exchange/_task_datetime.html" with value=task.due_at zone=task_timezone %}</p>
+          <a href="{% url 'exchange:task_detail' task.pk %}?lang={{ ui_lang|urlencode }}">{{ task.item.title }}</a>
+        {% endwith %}
+      {% elif task_matches %}
+        <p>{% translate "Есть несколько задач с таким названием. Выберите нужную." %}</p>
+        <ul>
+          {% for task in task_matches %}
+            <li><a href="{% url 'exchange:task_detail' task.pk %}?lang={{ ui_lang|urlencode }}">{{ task.item.title }}</a></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>{% translate "Не удалось найти задачу. Введите её название из чек-листа." %}</p>
+      {% endif %}
+    </section>
+  {% endif %}
   <nav class="auth-navigation" aria-label="{% translate 'Помощь и материалы' %}">
     <a class="secondary-button" href="{% url 'exchange:route_instructions' participation.route.pk %}?lang={{ ui_language|urlencode }}">{% translate "Открыть инструкции маршрута" %}</a>
     <a class="secondary-button" href="{% url 'exchange:help_page' participation.pk %}?lang={{ ui_language|urlencode }}">{% translate "К кому обратиться" %}</a>

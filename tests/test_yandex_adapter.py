@@ -9,7 +9,7 @@ def response():
     return {
         "alternatives": [{
             "status": "ALTERNATIVE_STATUS_FINAL",
-            "message": {"role": "assistant", "text": "Ответ по инструкции."},
+            "message": {"role": "assistant", "text": "ANSWER\nОтвет по инструкции."},
         }],
         "usage": {"inputTextTokens": "20", "completionTokens": "5", "totalTokens": "25"},
     }
@@ -39,6 +39,12 @@ class YandexAdapterTests(unittest.TestCase):
         adapter = YandexAdapter(Config(), transport=self.transport)
         self.assertEqual(adapter.generate(question="Вопрос", context="Текст").reason, "disabled")
         self.transport.assert_not_called()
+
+    def test_untagged_refusal_with_citation_is_not_an_answer(self):
+        self.transport.return_value["alternatives"][0]["message"]["text"] = "В материалах нет информации [2]."
+        result = self.generate()
+        self.assertEqual(result.reason, "invalid_response")
+        self.assertEqual(result.usage.total_tokens, 25)
 
     def test_missing_credentials_never_calls_transport(self):
         adapter = YandexAdapter(Config(enabled=True), transport=self.transport)
