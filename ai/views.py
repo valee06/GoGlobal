@@ -23,7 +23,7 @@ from exchange.timezones import task_zoneinfo
 
 from .budget import generate_with_budget
 from .configuration import build_adapter
-from .deadlines import deadline_task_title
+from .deadlines import deadline_task_title, deadline_title_matches
 from .forms import QuestionForm
 from .platform_help import PLATFORM_SOURCE_ID, platform_help
 from .yandex import Result
@@ -158,6 +158,7 @@ def ask(request, participation_pk):
     fallback = ""
     answered_at = None
     task_question = False
+    task_title = None
     task_matches = []
     task_timezone = None
     if request.method == "POST" and form.is_valid():
@@ -167,7 +168,7 @@ def ask(request, participation_pk):
         if task_question:
             task_matches = [
                 task for task in tasks_for_participation(request.user, participation)
-                if " ".join(task.item.title.split()).casefold() == task_title
+                if not task_title or deadline_title_matches(task_title, task.item.title)
             ]
             if len(task_matches) == 1:
                 task_timezone = task_zoneinfo(task_matches[0])
@@ -204,6 +205,7 @@ def ask(request, participation_pk):
         "answered_at": answered_at,
         "fallback": fallback,
         "task_question": task_question,
+        "task_title_missing": task_title == "",
         "task_matches": task_matches,
         "task_timezone": task_timezone,
     })

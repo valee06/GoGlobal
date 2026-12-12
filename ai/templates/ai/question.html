@@ -58,7 +58,11 @@
           <a href="{% url 'exchange:task_detail' task.pk %}?lang={{ ui_lang|urlencode }}">{{ task.item.title }}</a>
         {% endwith %}
       {% elif task_matches %}
-        <p>{% translate "Есть несколько задач с таким названием. Выберите нужную." %}</p>
+        {% if task_title_missing %}
+          <p>{% if ui_language == "en" %}Which task do you mean?{% else %}О какой задаче речь?{% endif %}</p>
+        {% else %}
+          <p>{% translate "Есть несколько задач с таким названием. Выберите нужную." %}</p>
+        {% endif %}
         <ul>
           {% for task in task_matches %}
             <li><a href="{% url 'exchange:task_detail' task.pk %}?lang={{ ui_lang|urlencode }}">{{ task.item.title }}</a></li>
