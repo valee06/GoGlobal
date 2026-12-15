@@ -1,6 +1,7 @@
 """UI integration with the existing knowledge and budget contracts."""
 
 import re
+from time import monotonic
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -12,6 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
+from accounts.analytics import ai_goal, ai_outcome
 from accounts.models import User
 from exchange.models import ExchangeParticipation
 from exchange.permissions import can_view_participation, is_active_buddy
@@ -131,6 +133,9 @@ def ask(request, participation_pk):
     if request.user.role == User.Role.STUDENT and not request.user.profile_complete:
         return redirect("profile_student")
 
+    started = monotonic()
+    if request.method == "GET":
+        ai_goal(request, "ai_opened")
     now = timezone.now()
     language = getattr(request, "ui_language", "ru")
     guide = platform_help(request.user, language)
@@ -162,6 +167,7 @@ def ask(request, participation_pk):
     task_matches = []
     task_timezone = None
     if request.method == "POST" and form.is_valid():
+        ai_goal(request, "ai_question_sent")
         question = form.cleaned_data["question"]
         task_title = deadline_task_title(question)
         task_question = task_title is not None
@@ -194,6 +200,11 @@ def ask(request, participation_pk):
                 answered_at = timezone.now()
         if not task_question and result.reason != "ok":
             fallback = _fallback(result.reason)
+        ai_outcome(
+            request, reason=None if task_question else result.reason,
+            task_count=len(task_matches) if task_question else None,
+            elapsed=monotonic() - started,
+        )
     return render(request, "ai/question.html", {
         "participation": participation,
         "form": form,
