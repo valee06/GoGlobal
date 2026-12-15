@@ -1,3 +1,4 @@
+from accounts.analytics import queue_goal
 from django.utils.translation import gettext as ui_gettext
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -789,6 +790,7 @@ def _task_assign_response(request, p, applicable, due_tz, english):
             except (services.PermissionDenied_, ValueError) as e:
                 return _forbidden(request, str(e))
             if created_count:
+                queue_goal(request, "task_assign_success")
                 messages.success(request, ui_gettext("Новых задач назначено: %(count)s.") % {"count": created_count})
             if skipped:
                 messages.info(
@@ -869,6 +871,7 @@ def task_submit(request, pk):
         try:
             services.submit_task(
                 request.user, task, form.cleaned_data["comment"])
+            queue_goal(request, "task_submit_success")
         except (services.PermissionDenied_, ValueError) as e:
             return _forbidden(request, str(e))
     return redirect("exchange:task_detail", pk=task.pk)
@@ -886,6 +889,7 @@ def task_review(request, pk):
                 request.user, task,
                 approve=form.cleaned_data["decision"] == "confirm",
                 comment=form.cleaned_data["comment"])
+            queue_goal(request, "task_review_confirmed" if form.cleaned_data["decision"] == "confirm" else "task_review_revision")
         except (services.PermissionDenied_, ValueError) as e:
             return _forbidden(request, str(e))
         return redirect("exchange:task_detail", pk=task.pk)
