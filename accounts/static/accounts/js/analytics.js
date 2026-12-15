@@ -29,7 +29,7 @@
       params: { role: data.role, page: data.page, language: data.language }
     });
     for (const event of data.events) {
-      window.ym(data.counter, 'reachGoal', event.goal, { role: event.role });
+      window.ym(data.counter, 'reachGoal', event.goal, { ...event.params, role: event.role });
     }
     const script = document.createElement('script');
     script.async = true;
