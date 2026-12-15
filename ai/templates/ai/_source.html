@@ -1,9 +1,11 @@
 {% load i18n %}
 <li class="catalog-item">
-  <h3 class="catalog-name">[{{ material.id }}] {{ material.title }}</h3>
+  <h3 class="catalog-name">{% if material.id %}[{{ material.id }}] {% endif %}{{ material.title }}</h3>
   <p>{% translate "Источник" %}: {{ material.source }}</p>
-  <p class="field-help">{% translate "Дата проверки актуальности" %}: {{ material.verified_at|date:"d.m.Y" }}</p>
+  {% if material.verified_at %}
+    <p class="field-help">{% translate "Дата проверки актуальности" %}: {{ material.verified_at|date:"d.m.Y" }}</p>
+  {% endif %}
   {% if material.url %}
-    <a class="secondary-button" href="{{ material.url }}" target="_blank" rel="noopener noreferrer">{% translate "Открыть источник" %}</a>
+    <a class="secondary-button" href="{{ material.url }}"{% if material.verified_at %} target="_blank" rel="noopener noreferrer"{% endif %}>{% translate "Открыть источник" %}</a>
   {% endif %}
 </li>

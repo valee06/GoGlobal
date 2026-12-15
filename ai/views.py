@@ -1,6 +1,7 @@
 """UI integration with the existing knowledge and budget contracts."""
 
 import re
+from time import monotonic
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -12,19 +13,27 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
+from accounts.analytics import ai_goal, ai_outcome
 from accounts.models import User
 from exchange.models import ExchangeParticipation
 from exchange.permissions import can_view_participation, is_active_buddy
-from exchange.services import ai_knowledge_context, published_instructions
+from exchange.services import (
+    AI_CONTEXT_MAX_CHARS, ai_knowledge_context, published_instructions,
+    tasks_for_participation,
+)
+from exchange.timezones import task_zoneinfo
 
 from .budget import generate_with_budget
 from .configuration import build_adapter
+from .deadlines import deadline_task_title, deadline_title_matches
 from .forms import QuestionForm
+from .platform_help import PLATFORM_SOURCE_ID, platform_help
 from .yandex import Result
 
 
 CONTEXT_IDS = re.compile(r"^\[([0-9]+)\] ", re.MULTILINE)
 ANSWER_IDS = re.compile(r"\[([0-9]+)\]")
+PLATFORM_CITATION = re.compile(r"[ \t]*\[0+\]")
 
 
 def _can_use_assistant(user):
@@ -68,6 +77,8 @@ def _fallback(reason):
         return _("ИИ-помощник пока недоступен. Используйте инструкции или обратитесь к ответственному.")
     if reason == "no_context":
         return _("Для этого маршрута пока нет актуальных опубликованных материалов для ответа. Обратитесь к куратору.")
+    if reason == "no_supported_answer":
+        return _("В опубликованных инструкциях маршрута нет подтверждённого ответа. Перейдите в раздел «К кому обратиться».")
     if reason in {"request_limit_reached", "quota_or_rate_limit"}:
         return _("Достигнут лимит запросов к ИИ. Используйте инструкции или обратитесь к ответственному.")
     if reason in {"timeout", "network_error", "provider_unavailable"}:
@@ -112,7 +123,9 @@ def ask(request, participation_pk):
     if not _can_use_assistant(request.user):
         return _denied(request)
     participation = get_object_or_404(
-        ExchangeParticipation.objects.select_related("route", "student", "curator"),
+        ExchangeParticipation.objects.select_related(
+            "route__from_university", "route__to_university", "student", "curator",
+        ),
         pk=participation_pk, is_completed=False, route__is_archived=False,
     )
     if not can_view_participation(request.user, participation):
@@ -120,17 +133,27 @@ def ask(request, participation_pk):
     if request.user.role == User.Role.STUDENT and not request.user.profile_complete:
         return redirect("profile_student")
 
+    started = monotonic()
+    if request.method == "GET":
+        ai_goal(request, "ai_opened")
     now = timezone.now()
-    context = ai_knowledge_context(participation.route, now=now)
-    allowed_ids = {int(value) for value in CONTEXT_IDS.findall(context)}
+    language = getattr(request, "ui_language", "ru")
+    guide = platform_help(request.user, language)
+    route_context = ai_knowledge_context(
+        participation.route, now=now, max_chars=AI_CONTEXT_MAX_CHARS - len(guide) - 2,
+    )
+    context = "\n\n".join(filter(None, (guide, route_context)))
+    allowed_ids = {int(value) for value in CONTEXT_IDS.findall(route_context)}
     materials = [
         _source(item)
         for item in published_instructions(participation.route, for_ai=True, now=now).order_by("id")
         if item.pk in allowed_ids
     ]
+    has_route_materials = bool(materials)
+    allowed_ids.add(PLATFORM_SOURCE_ID)
     try:
         adapter = build_adapter()
-        adapter.language = getattr(request, "ui_language", "ru")
+        adapter.language = language
     except ValueError:
         adapter = None
     enabled = adapter is not None and adapter.config.enabled
@@ -139,18 +162,31 @@ def ask(request, participation_pk):
     answer_sources = []
     fallback = ""
     answered_at = None
+    task_question = False
+    task_title = None
+    task_matches = []
+    task_timezone = None
     if request.method == "POST" and form.is_valid():
-        if adapter is None:
+        ai_goal(request, "ai_question_sent")
+        question = form.cleaned_data["question"]
+        task_title = deadline_task_title(question)
+        task_question = task_title is not None
+        if task_question:
+            task_matches = [
+                task for task in tasks_for_participation(request.user, participation)
+                if not task_title or deadline_title_matches(task_title, task.item.title)
+            ]
+            if len(task_matches) == 1:
+                task_timezone = task_zoneinfo(task_matches[0])
+        elif adapter is None:
             result = Result("configuration_error")
-        elif not context:
-            result = Result("no_context")
         else:
             result = generate_with_budget(
                 adapter=adapter,
-                question=form.cleaned_data["question"],
+                question=question,
                 context=context,
             )
-        if result.reason == "ok":
+        if not task_question and result.reason == "ok":
             cited_ids = {int(value) for value in ANSWER_IDS.findall(result.text)}
             if not cited_ids:
                 result = Result("answer_without_sources")
@@ -158,17 +194,29 @@ def ask(request, participation_pk):
                 result = Result("unknown_sources")
             else:
                 answer = result.text
+                if PLATFORM_SOURCE_ID in cited_ids:
+                    answer = PLATFORM_CITATION.sub("", answer).strip()
                 answer_sources = [item for item in materials if item["id"] in cited_ids]
                 answered_at = timezone.now()
-        if result.reason != "ok":
+        if not task_question and result.reason != "ok":
             fallback = _fallback(result.reason)
+        ai_outcome(
+            request, reason=None if task_question else result.reason,
+            task_count=len(task_matches) if task_question else None,
+            elapsed=monotonic() - started,
+        )
     return render(request, "ai/question.html", {
         "participation": participation,
         "form": form,
         "ai_enabled": enabled,
         "materials": materials,
+        "has_route_materials": has_route_materials,
         "answer": answer,
         "answer_sources": answer_sources,
         "answered_at": answered_at,
         "fallback": fallback,
+        "task_question": task_question,
+        "task_title_missing": task_title == "",
+        "task_matches": task_matches,
+        "task_timezone": task_timezone,
     })

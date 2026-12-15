@@ -10,7 +10,7 @@ from .yandex import Result, Usage
 
 SAFE_REASONS = {
     "ok", "disabled", "not_configured", "invalid_question", "no_context",
-    "context_too_large", "authentication_failed", "access_denied",
+    "context_too_large", "no_supported_answer", "authentication_failed", "access_denied",
     "quota_or_rate_limit", "provider_unavailable", "request_rejected",
     "timeout", "network_error", "invalid_response", "content_filtered",
     "answer_truncated", "answer_incomplete",

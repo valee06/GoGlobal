@@ -607,7 +607,7 @@ def published_instructions(route, *, for_ai=False, now=None):
 AI_CONTEXT_MAX_CHARS = 20000
 
 
-def ai_knowledge_context(route, *, now=None):
+def ai_knowledge_context(route, *, now=None, max_chars=AI_CONTEXT_MAX_CHARS):
     """Материалы базы знаний для AI-адаптера одной строкой.
 
     Только опубликованные проверенные инструкции маршрута
@@ -627,7 +627,7 @@ def ai_knowledge_context(route, *, now=None):
                  f"Источник: {ins.source}\n"
                  f"Проверено: {ins.verified_at:%d.%m.%Y}\n"
                  f"{ins.body}")
-        if size + len(block) > AI_CONTEXT_MAX_CHARS:
+        if size + len(block) > max_chars:
             continue  # слишком длинный материал пропускаем целиком
         parts.append(block)
         size += len(block) + 2  # разделитель между материалами
