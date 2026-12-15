@@ -35,6 +35,9 @@ services:
       EMAIL_USE_TLS: "0"
       EMAIL_USE_SSL: "0"
       REMINDERS_PLANNING_ENABLED: "1"
+      AI_ENABLED: "${AI_ENABLED:-0}"
+      YANDEX_API_KEY: "${YANDEX_API_KEY:-}"
+      YANDEX_MODEL_URI: "${YANDEX_MODEL_URI:-}"
     ports:
       - "127.0.0.1:8001:8000"
     networks:
