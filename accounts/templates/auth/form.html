@@ -296,7 +296,10 @@
     ></script>
   {% endif %}
 
-      {% include "auth/_form_navigation.html" %}
+  {% if is_buddy_profile %}
+    {% include "auth/_privacy_settings.html" %}
+  {% endif %}
+  {% include "auth/_form_navigation.html" %}
 </section>
 
 <script

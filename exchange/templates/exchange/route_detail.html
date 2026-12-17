@@ -1,4 +1,5 @@
 {% extends "auth/base.html" %}
+{% load i18n %}
 
 {% block title %}{{ route.name }} — GoGlobal{% endblock %}
 
@@ -26,7 +27,10 @@
 {% endif %}
 
   {% if can_archive_items %}
-  <nav class="auth-navigation">
+  <nav class="auth-navigation" aria-label="{% translate 'Инструкции маршрута' %}">
+    <a class="secondary-button" href="{% url 'exchange:route_instructions' route.pk %}?lang={{ ui_language|urlencode }}">
+      {% translate "Инструкции маршрута" %}
+    </a>
     <a
       class="secondary-button"
       href="{% url 'exchange:instruction_create' route.pk %}"

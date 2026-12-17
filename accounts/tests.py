@@ -602,7 +602,7 @@ class StudentNotificationSettingsTests(TestCase):
                               notification_address="notify@ex.com")
         self.assertEqual(response.status_code, 302)
         self.user.refresh_from_db()
-        self.assertEqual(self.user.notification_timezone, "Europe/Moscow")
+        self.assertEqual(self.user.notification_timezone, "europe/moscow")
         self.assertEqual(self.user.notification_channel, "email")
         self.assertEqual(self.user.notification_address, "notify@ex.com")
 

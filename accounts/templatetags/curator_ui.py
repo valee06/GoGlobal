@@ -12,6 +12,35 @@ from exchange.timezones import task_zoneinfo
 register = template.Library()
 
 
+SECTION_LABELS = {
+    "students": ("Студенты", "Students"),
+    "exchange": ("Обмен", "Exchange"),
+    "notifications": ("Уведомления", "Notifications"),
+    "help": ("Помощь", "Help"),
+    "support": ("Техподдержка", "Technical support"),
+    "settings": ("Настройки", "Settings"),
+}
+
+PAGE_LABELS = {
+    "invitations": ("Приглашения", "Invitations"),
+    "university_": ("Вузы", "Universities"),
+    "route_instructions": ("Инструкции маршрута", "Route instructions"),
+    "route_": ("Маршруты", "Exchange routes"),
+    "item_": ("Чек-лист", "Checklist"),
+    "checklist_": ("Чек-лист", "Checklist"),
+    "instruction_create": ("Новая инструкция", "New instruction"),
+    "instruction_edit": ("Редактирование инструкции", "Edit instruction"),
+    "instruction_list": ("Инструкции", "Instructions"),
+    "review_due": ("Проверка актуальности", "Instructions due for review"),
+    "category_": ("Категории помощи", "Help categories"),
+    "contact_": ("Контакты ответственных", "Help contacts"),
+    "routing_": ("Правила помощи", "Help routing rules"),
+    "task_review_queue": ("Очередь проверки задач", "Tasks to review"),
+    "notification_preferences": ("Настройки уведомлений", "Notification preferences"),
+    "consent_revoke": ("Отзыв согласия", "Consent withdrawal"),
+}
+
+
 def _profiles(user):
     # Same student selection, active participations and progress as student_list.
     participations = ExchangeParticipation.objects.filter(is_completed=False).select_related("route").prefetch_related(
@@ -45,14 +74,14 @@ def curator_workspace(context):
     name = match.url_name if match else ""
     namespace = match.namespace if match else ""
     section = request.GET.get("section", "students") if name == "home" else "students"
-    if section not in {"students", "exchange", "notifications", "help", "settings"}:
+    if section not in SECTION_LABELS:
         section = "students"
     if name != "home":
         if name in {"notification_preferences", "consent_revoke"}:
             section = "settings"
         elif name == "task_review_queue" or name.startswith("task_") or name == "participation_tasks":
             section = "notifications"
-        elif namespace == "exchange" and name.startswith(("university_", "route_", "checklist_", "instruction_", "review_due")):
+        elif namespace == "exchange" and name.startswith(("university_", "route_", "item_", "checklist_", "instruction_", "review_due")):
             section = "exchange"
         elif namespace == "exchange" and name.startswith(("category_", "contact_", "routing", "help_")):
             section = "help"
@@ -76,6 +105,15 @@ def curator_workspace(context):
         reminder.display_tz = task_zoneinfo(reminder.task)
     data = {"section": section, "review_count": len(queue), "review_tasks": queue,
             "reminder_count": len(reminders), "reminders": reminders, "now": timezone.now()}
+    language_index = int(getattr(request, "ui_language", "ru") == "en")
+    data["section_label"] = SECTION_LABELS[section][language_index]
+    page_label = PAGE_LABELS.get(name)
+    if page_label is None:
+        page_label = next((label for prefix, label in PAGE_LABELS.items()
+                           if prefix.endswith("_") and name.startswith(prefix)), None)
+    if page_label:
+        data["page_label"] = page_label[language_index]
+    data["is_home"] = name == "home" and not namespace
     if name == "home" and section == "students":
         data["profiles"] = _profiles(user)
     if name == "home" and section == "settings":

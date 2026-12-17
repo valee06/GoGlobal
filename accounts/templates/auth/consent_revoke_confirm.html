@@ -18,7 +18,16 @@
     </form>
   {% endif %}
   <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
-    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "← В кабинет" %}</a>
+    {% if user.role == "student" %}
+      {% url 'profile_student' as settings_url %}
+    {% elif user.role == "buddy" %}
+      {% url 'profile_buddy' as settings_url %}
+    {% endif %}
+    {% if settings_url %}
+      <a class="secondary-button" href="{{ settings_url }}?lang={{ ui_language|urlencode }}">{% if ui_language == "en" %}← Back to settings{% else %}← В настройки{% endif %}</a>
+    {% else %}
+      <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "← В кабинет" %}</a>
+    {% endif %}
     <a href="{% url 'auth:personal_data_consent' %}?lang={{ ui_language|urlencode }}" target="_blank" rel="noopener">{% translate "Прочитать текст согласия" %}</a>
   </nav>
 </section>

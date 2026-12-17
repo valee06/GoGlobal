@@ -5,6 +5,7 @@
 <section class="auth-card" aria-labelledby="profile-heading">
   <h1 id="profile-heading" class="auth-heading">{% translate "Профиль и уведомления" %}</h1>
   {% if not user.profile_complete %}<p class="auth-message">{% translate "Укажите имя и фамилию, чтобы получить доступ к задачам обмена." %}</p>{% endif %}
+  {% include "exchange/_messages.html" %}
   <p class="field-help">{% translate "Почта аккаунта" %}: {{ user.email }}</p>
   {% if user.consent_revoked_at %}<p class="task-state-message">{% translate "Согласие отозвано. Автоматические напоминания после отзыва недоступны." %}</p>{% endif %}
   {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
@@ -21,6 +22,7 @@
     {% include "auth/_profile_field.html" with field=form.notification_timezone %}
     <button type="submit" class="primary-button" data-loading-label="{% translate 'Сохраняем…' %}">{% translate "Сохранить" %}</button>
   </form>
+  {% include "auth/_privacy_settings.html" %}
   <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
     {% if user.profile_complete %}
       <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "← В кабинет" %}</a>
