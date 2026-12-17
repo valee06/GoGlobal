@@ -5,6 +5,16 @@
   <h1 id="preferences-heading" class="auth-heading">{% if ui_language == "en" %}notification preferences{% else %}настройки уведомлений{% endif %}</h1>
   {% for notice in messages %}<div class="notice {{ notice.tags }}" role="status">{{ notice }}</div>{% endfor %}
   <p class="field-help">{% if ui_language == "en" %}Without consent, task and exchange notifications will not be sent. Registration and password recovery codes remain available.{% else %}Без согласия письма о задачах и обмене не отправляются. Коды регистрации и восстановления пароля продолжают работать.{% endif %}</p>
+  {% if delivery_blockers %}
+  <div class="form-alert" role="alert">
+    <p>{% if ui_language == "en" %}Even when notifications are enabled, emails will not be delivered yet:{% else %}Даже с включёнными уведомлениями письма сейчас не дойдут:{% endif %}</p>
+    <ul>
+      {% for blocker in delivery_blockers %}
+      <li>{% if blocker == "anonymized" %}{% if ui_language == "en" %}Personal data has been erased; notifications are unavailable for this account.{% else %}Персональные данные удалены — уведомления для этого аккаунта недоступны.{% endif %}{% elif blocker == "privacy_consent_revoked" %}{% if ui_language == "en" %}Consent to personal data processing was withdrawn, so notifications are stopped. Enabling them again requires a new explicit consent.{% else %}Отозвано согласие на обработку персональных данных, поэтому отправка остановлена. Повторное включение возможно только с новым явным согласием.{% endif %}{% elif blocker == "account_inactive" %}{% if ui_language == "en" %}The account is deactivated.{% else %}Аккаунт деактивирован.{% endif %}{% elif blocker == "email_unverified" %}{% if ui_language == "en" %}The account email is not verified yet — confirm it with the code from the email.{% else %}Почта аккаунта ещё не подтверждена — подтвердите её кодом из письма.{% endif %}{% elif blocker == "awaiting_approval" %}{% if ui_language == "en" %}The account is waiting for the curator's approval. Notifications will start automatically once approved.{% else %}Аккаунт ждёт одобрения куратором. После одобрения уведомления начнут приходить автоматически.{% endif %}{% elif blocker == "channel_unavailable" %}{% if ui_language == "en" %}The selected delivery channel is unavailable.{% else %}Выбранный канал доставки недоступен.{% endif %}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
   {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
   <form method="post" class="auth-form" novalidate>
     {% csrf_token %}

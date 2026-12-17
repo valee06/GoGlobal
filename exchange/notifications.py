@@ -8,8 +8,9 @@ from django.utils import timezone
 from accounts.emails import MailResult, send_email
 from accounts.models import User
 
-from .models import ExchangeParticipation, PersonalTask, Stage, TaskStatus
-from .permissions import is_responsible_for_task
+from .models import (BuddyAssignment, ExchangeParticipation, PersonalTask,
+                     Stage, TaskStatus)
+from .permissions import is_active_buddy, is_responsible_for_task
 from .timezones import task_zoneinfo
 
 
@@ -397,5 +398,76 @@ def send_participation_changed(
             "participation_id=%s kind=%s error_type=%s",
             participation_id,
             event,
+            type(exc).__name__,
+        )
+
+def send_buddy_assigned(assignment_id):
+    """Сообщить buddy о назначении на участие студента.
+
+    Единый язык уведомлений buddy — английский. Назначение, успевшее
+    завершиться до отправки (быстрая замена), письма не создаёт:
+    адресат всегда соответствует действующему назначению. Повторное
+    назначение той же пары идемпотентно в сервисе и сюда не доходит,
+    поэтому дублей писем нет.
+    """
+    try:
+        assignment = (
+            BuddyAssignment.objects
+            .select_related(
+                "buddy",
+                "participation__student",
+                "participation__route",
+            )
+            .get(pk=assignment_id)
+        )
+        if assignment.ended_at is not None:
+            return
+
+        participation = assignment.participation
+        buddy = assignment.buddy
+        student = participation.student
+
+        if (
+            participation.is_completed
+            or not is_active_buddy(buddy)
+            or not buddy.can_receive_notifications
+        ):
+            return
+
+        address = (
+            buddy.notification_address.strip()
+            or buddy.email.strip()
+        )
+        if not address:
+            return
+
+        url = f"{settings.SITE_URL.rstrip('/')}/exchange/wards/"
+
+        student_name = student.full_name.strip() or "Student"
+        subject = "GoGlobal: you are assigned as a buddy"
+        message = (
+            f"You have been assigned as a buddy to student "
+            f"{student_name} on the route \"{participation.route.name}\".\n\n"
+            "Open your students list to see the tasks waiting "
+            "for review and the help contacts.\n\n"
+            f"Open my students: {url}\n"
+        )
+
+        result = send_email(address, subject, message)
+
+        if result is not MailResult.ACCEPTED:
+            logger.warning(
+                "event=buddy_assigned.email_failed "
+                "assignment_id=%s result=%s",
+                assignment_id,
+                result.value,
+            )
+    except BuddyAssignment.DoesNotExist:
+        return
+    except Exception as exc:
+        logger.error(
+            "event=buddy_assigned.email_error "
+            "assignment_id=%s error_type=%s",
+            assignment_id,
             type(exc).__name__,
         )

@@ -878,3 +878,72 @@ class ConsentRevocationTests(TestCase):
     def test_revoke_view_requires_login(self):
         response = self.client.get("/profile/consent/revoke/")
         self.assertEqual(response.status_code, 302)
+
+class NotificationDeliveryBlockersTests(TestCase):
+    """Серверный контракт состояний доставки для UI-02/04."""
+
+    def _user(self, email, role=User.Role.STUDENT, approved=True,
+              verified=True, enabled=True):
+        return User.objects.create_user(
+            email=email, password="Passw0rd!", role=role,
+            is_approved=approved, email_verified=verified,
+            notifications_enabled=enabled)
+
+    def test_no_blockers_for_verified_approved_user(self):
+        from .notification_preferences import notification_delivery_blockers
+        account = self._user("ok@ex.com")
+        self.assertEqual(notification_delivery_blockers(account), [])
+
+    def test_email_unverified_blocks_delivery(self):
+        from .notification_preferences import notification_delivery_blockers
+        account = self._user("unverified@ex.com", verified=False)
+        self.assertIn("email_unverified",
+                      notification_delivery_blockers(account))
+
+    def test_unapproved_buddy_blocks_delivery(self):
+        from .notification_preferences import notification_delivery_blockers
+        account = self._user("buddy@ex.com", role=User.Role.BUDDY,
+                             approved=False)
+        self.assertIn("awaiting_approval",
+                      notification_delivery_blockers(account))
+
+    def test_unapproved_student_is_not_blocked(self):
+        """Студент не проходит ручное одобрение — блокировки нет."""
+        from .notification_preferences import notification_delivery_blockers
+        account = self._user("student@ex.com", role=User.Role.STUDENT,
+                             approved=False)
+        self.assertNotIn("awaiting_approval",
+                         notification_delivery_blockers(account))
+
+    def test_revoked_privacy_consent_blocks_delivery(self):
+        from .notification_preferences import notification_delivery_blockers
+        account = self._user("revoked@ex.com")
+        account.consent_revoked_at = timezone.now()
+        blockers = notification_delivery_blockers(account)
+        self.assertIn("privacy_consent_revoked", blockers)
+        self.assertLess(blockers.index("privacy_consent_revoked"),
+                        len(blockers))
+
+    def test_anonymized_is_top_priority_blocker(self):
+        from .notification_preferences import notification_delivery_blockers
+        account = self._user("anon@ex.com", verified=False)
+        account.anonymized_at = timezone.now()
+        account.consent_revoked_at = timezone.now()
+        self.assertEqual(
+            notification_delivery_blockers(account)[0], "anonymized")
+
+    def test_preferences_page_shows_blockers(self):
+        account = self._user("page@ex.com", verified=False)
+        self.client.force_login(account)
+        response = self.client.get(
+            reverse("auth:notification_preferences"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "не дойдут")
+
+    def test_preferences_page_quiet_for_clear_account(self):
+        account = self._user("clear@ex.com")
+        self.client.force_login(account)
+        response = self.client.get(
+            reverse("auth:notification_preferences"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "не дойдут")

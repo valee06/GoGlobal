@@ -13,6 +13,7 @@ from .models import (
 )
 
 from .notifications import (
+    send_buddy_assigned,
     send_task_assigned,
     send_task_submitted,
     send_task_reviewed,
@@ -195,6 +196,12 @@ def assign_buddy(user, participation, buddy):
         record_domain_event(
             operation="buddy.assign", object_type="participation",
             result="success", actor_id=user.id, object_id=participation.pk,
+        )
+        # письмо buddy после фиксации транзакции: сбой отправки
+        # не откатывает назначение, а идемпотентный повтор формы
+        # сюда не доходит — дублей писем нет
+        transaction.on_commit(
+            partial(send_buddy_assigned, assignment.pk)
         )
         return assignment
     
