@@ -1,0 +1,12 @@
+<nav class="curator-eyebrow curator-path" aria-label="{% if ui_language == 'en' %}Page location{% else %}Путь раздела{% endif %}">
+  <a href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% if ui_language == "en" %}curator workspace{% else %}кабинет куратора{% endif %}</a>
+  <span aria-hidden="true"> / </span>
+  {% if curator_ui.is_home %}<span aria-current="page">{{ curator_ui.section_label }}</span>
+  {% elif curator_ui.page_label %}
+    <a href="{% url 'home' %}?section={{ curator_ui.section }}&amp;lang={{ ui_language|urlencode }}">{{ curator_ui.section_label }}</a>
+    <span aria-hidden="true"> / </span>
+    <span aria-current="page">{{ curator_ui.page_label }}</span>
+  {% else %}
+    <a href="{% url 'home' %}?section={{ curator_ui.section }}&amp;lang={{ ui_language|urlencode }}">{{ curator_ui.section_label }}</a>
+  {% endif %}
+</nav>

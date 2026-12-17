@@ -57,7 +57,7 @@
 
     {% if user.is_authenticated and not hide_header %}
       <div class="header-actions">
-        {% if user.role == "curator" or user.role == "student" %}
+        {% if user.role == "curator" or user.role == "student" or user.role == "buddy" %}
           <nav
             class="header-language-switch"
             aria-label="{% if ui_language == 'en' %}Interface language{% else %}Язык интерфейса{% endif %}"
@@ -146,6 +146,7 @@
   {% if curator_ui %}{% include "auth/_curator_sidebar.html" %}{% endif %}
 
   <main id="main-content" class="auth-layout" tabindex="-1">
+    {% if curator_ui %}{% include "auth/_curator_path.html" %}{% endif %}
     {% block content %}{% endblock %}
   </main>
   {% include "auth/_metrika.html" %}

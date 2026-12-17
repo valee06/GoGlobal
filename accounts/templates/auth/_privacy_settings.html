@@ -1,0 +1,12 @@
+<section class="auth-navigation" aria-labelledby="privacy-settings-heading">
+  <h2 class="catalog-name" id="privacy-settings-heading">
+    {% if ui_language == "en" %}personal data{% else %}персональные данные{% endif %}
+  </h2>
+    <a href="{% url 'consent_revoke' %}?lang={{ ui_language|urlencode }}">
+      {% if user.consent_revoked_at %}
+        {% if ui_language == "en" %}Consent withdrawal status{% else %}Статус отзыва согласия{% endif %}
+      {% else %}
+        {% if ui_language == "en" %}Withdraw personal data consent{% else %}Отозвать согласие на обработку персональных данных{% endif %}
+      {% endif %}
+    </a>
+</section>

@@ -1,9 +1,12 @@
 """Explicit opt-in to service notifications; authentication emails are separate."""
+from urllib.parse import urlencode
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import get_language
 
@@ -94,6 +97,11 @@ def notification_delivery_blockers(user):
 def notification_preferences(request):
     user = request.user
     english = (get_language() or "ru").startswith("en")
+    if user.role == User.Role.STUDENT:
+        settings_url = reverse("profile_student") + "?" + urlencode({"lang": "en" if english else "ru"})
+        if request.method == "GET":
+            return redirect(settings_url)
+
     form = NotificationPreferencesForm(request.POST if request.method == "POST" else None,
         initial={"notification_channel": user.notification_channel,
                  "notification_address": user.notification_address,
@@ -101,6 +109,8 @@ def notification_preferences(request):
     if request.method == "POST" and form.is_valid():
         if save_notification_preferences(user, form.cleaned_data):
             messages.success(request, "Notification preferences saved." if english else "Настройки уведомлений сохранены.")
+            if user.role == User.Role.STUDENT:
+                return redirect(settings_url)
             return redirect(request.get_full_path())
         form.add_error(None, "Notifications unavailable for this account." if english else "Для этого аккаунта уведомления недоступны.")
     return render(request, "auth/notification_preferences.html",

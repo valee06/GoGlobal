@@ -55,12 +55,13 @@ class UniversityForm(forms.ModelForm):
         }
 
     def clean_timezone(self):
-        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        from zoneinfo import ZoneInfoNotFoundError
+        from .timezones import resolve_zoneinfo
 
         value = self.cleaned_data["timezone"].strip()
 
         try:
-            ZoneInfo(value)
+            resolve_zoneinfo(value)
         except (ZoneInfoNotFoundError, ValueError):
             raise forms.ValidationError(
                 _(
@@ -69,7 +70,7 @@ class UniversityForm(forms.ModelForm):
                 )
             )
 
-        return value
+        return value.lower()
 
 
 class RouteForm(forms.ModelForm):
@@ -492,6 +493,14 @@ class TaskReviewForm(forms.Form):
 
         return cleaned
     
+
+
+class InstructionRouteForm(forms.Form):
+    route = forms.ModelChoiceField(
+        queryset=ExchangeRoute.objects.none(),
+        label=_("Маршрут"),
+        empty_label=_("Выберите маршрут"),
+    )
 
 
 class InstructionForm(forms.Form):

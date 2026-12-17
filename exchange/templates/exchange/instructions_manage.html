@@ -11,16 +11,17 @@
 
   {% include "exchange/_messages.html" %}
 
-  <p class="auth-message">
-    {% translate "Подготовьте материал в черновике и опубликуйте после проверки. Для создания новой инструкции откройте нужный маршрут." %}
-  </p>
-
-  <a
-    class="secondary-button"
-    href="{% url 'exchange:route_list' %}?lang={{ ui_language|urlencode }}"
-  >
-    {% translate "Выбрать маршрут" %}
-  </a>
+  <p class="auth-message">{% translate "Выберите маршрут, чтобы создать черновик инструкции." %}</p>
+  {% if has_routes %}
+    <form method="get" class="auth-form" action="{% url 'exchange:instruction_list' %}">
+      <input type="hidden" name="lang" value="{{ ui_language }}">
+      {% include "auth/_profile_field.html" with field=route_form.route %}
+      <button type="submit" class="primary-button">{% translate "Создать инструкцию" %}</button>
+    </form>
+  {% else %}
+    <p class="field-help">{% translate "Сначала создайте действующий маршрут." %}</p>
+    <a class="secondary-button" href="{% url 'exchange:route_create' %}">{% translate "Создать маршрут" %}</a>
+  {% endif %}
 
   <ul class="catalog-list">
     {% for instruction in instructions %}
@@ -124,7 +125,7 @@
       <li class="catalog-empty">
         <p class="catalog-name">{% translate "Инструкций пока нет" %}</p>
         <p>
-          {% translate "Откройте маршрут и нажмите «Добавить инструкцию»." %}
+          {% translate "Выберите маршрут выше и нажмите «Создать инструкцию»." %}
         </p>
       </li>
     {% endfor %}
@@ -138,8 +139,8 @@
       {% translate "Перепроверка актуальности" %}
     </a>
 
-    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
-      {% translate "В кабинет" %}
+    <a class="secondary-button" href="{% url 'home' %}?section=exchange&amp;lang={{ ui_language|urlencode }}">
+      {% if ui_language == "en" %}← back to exchange{% else %}← к разделу «обмен»{% endif %}
     </a>
   </nav>
 </section>
