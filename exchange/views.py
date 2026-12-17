@@ -1,5 +1,6 @@
 from accounts.analytics import queue_goal
 from django.utils.translation import gettext as ui_gettext
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -11,7 +12,7 @@ from accounts.models import BuddyProfile, StudentProfile, User
 
 from . import services
 from .forms import (AssignBuddyForm, ChecklistItemForm, HelpRoutingForm,
-                    InstructionForm, ParticipationForm, ProblemCategoryForm,
+                    InstructionForm, InstructionRouteForm, ParticipationForm, ProblemCategoryForm,
                     ResponsibleContactForm, RouteForm, TaskAssignForm,
                     TaskDeadlineForm, TaskReviewForm, TaskSubmitForm,
                     UniversityForm)
@@ -997,8 +998,16 @@ def instruction_list(request):
     instructions = (Instruction.objects
                     .select_related("route")
                     .order_by("route__name", "title", "id"))
+    routes = ExchangeRoute.objects.filter(is_archived=False).order_by("name", "pk")
+    route_form = InstructionRouteForm(request.GET if "route" in request.GET else None)
+    route_form.fields["route"].queryset = routes
+    if route_form.is_valid():
+        url = reverse("exchange:instruction_create", args=[route_form.cleaned_data["route"].pk])
+        return redirect(url)
     return render(request, "exchange/instructions_manage.html", {
         "instructions": instructions,
+        "route_form": route_form,
+        "has_routes": routes.exists(),
     })
 
 

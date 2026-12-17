@@ -121,6 +121,12 @@ EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "1") == "1"
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "0") == "1"
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
 
+# Префикс команды одобрения в письме команде. 
+APPROVE_USER_COMMAND_PREFIX = os.getenv(
+    "APPROVE_USER_COMMAND_PREFIX",
+    "python manage.py",
+)
+
 if EMAIL_USE_TLS and EMAIL_USE_SSL:
     raise ImproperlyConfigured(
         "Выберите только один вариант: EMAIL_USE_TLS или EMAIL_USE_SSL."

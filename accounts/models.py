@@ -10,7 +10,11 @@ class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra):
         if not email:
             raise ValueError("Email обязателен")
-        user = self.model(email=self.normalize_email(email), **extra)
+        # единая нормализация: аккаунт всегда в нижнем регистре,
+        # поэтому вход/восстановление/блокировки регистронезависимы,
+        # а дубликаты «тот же адрес в другом регистре» невозможны
+        user = self.model(
+            email=self.normalize_email(email).strip().lower(), **extra)
         user.set_password(password)
         user.save(using=self._db)
         return user

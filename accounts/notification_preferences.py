@@ -1,9 +1,12 @@
 """Explicit opt-in to service notifications; authentication emails are separate."""
+from urllib.parse import urlencode
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import get_language
 
@@ -63,10 +66,42 @@ def save_notification_preferences(user, data):
     return True
 
 
+def notification_delivery_blockers(user):
+    """Причины, по которым письма не дойдут даже при включённых
+    уведомлениях — серверный контракт состояний для UI-02/04.
+
+    Возвращает машиночитаемые коды в порядке приоритета показа.
+    Состояние «галочка снята» сюда не входит: это штатный выбор
+    пользователя, а не блокировка доставки. Пустой список у
+    пользователя с включёнными уведомлениями означает, что письма
+    должны доходить. Запреты здесь только констатируются — ни один
+    код не снимается и согласие не восстанавливается автоматически.
+    """
+    blockers = []
+    if user.anonymized_at is not None:
+        blockers.append("anonymized")
+    if user.consent_revoked_at is not None:
+        blockers.append("privacy_consent_revoked")
+    if not user.is_active:
+        blockers.append("account_inactive")
+    if not user.email_verified:
+        blockers.append("email_unverified")
+    if user.role != User.Role.STUDENT and not user.is_approved:
+        blockers.append("awaiting_approval")
+    if user.notification_channel != User.NotificationChannel.EMAIL:
+        blockers.append("channel_unavailable")
+    return blockers
+
+
 @login_required
 def notification_preferences(request):
     user = request.user
     english = (get_language() or "ru").startswith("en")
+    if user.role == User.Role.STUDENT:
+        settings_url = reverse("profile_student") + "?" + urlencode({"lang": "en" if english else "ru"})
+        if request.method == "GET":
+            return redirect(settings_url)
+
     form = NotificationPreferencesForm(request.POST if request.method == "POST" else None,
         initial={"notification_channel": user.notification_channel,
                  "notification_address": user.notification_address,
@@ -74,6 +109,10 @@ def notification_preferences(request):
     if request.method == "POST" and form.is_valid():
         if save_notification_preferences(user, form.cleaned_data):
             messages.success(request, "Notification preferences saved." if english else "Настройки уведомлений сохранены.")
+            if user.role == User.Role.STUDENT:
+                return redirect(settings_url)
             return redirect(request.get_full_path())
         form.add_error(None, "Notifications unavailable for this account." if english else "Для этого аккаунта уведомления недоступны.")
-    return render(request, "auth/notification_preferences.html", {"form": form})
+    return render(request, "auth/notification_preferences.html",
+                  {"form": form,
+                   "delivery_blockers": notification_delivery_blockers(user)})

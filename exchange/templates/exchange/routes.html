@@ -150,12 +150,12 @@
 
     <a
       class="secondary-button"
-      href="{% url 'home' %}?lang={{ ui_language|urlencode }}"
+      href="{% url 'home' %}?section=exchange&amp;lang={{ ui_language|urlencode }}"
     >
       {% if ui_language == "en" %}
-        ← My account
+        ← back to exchange
       {% else %}
-        ← В кабинет
+        ← к разделу «обмен»
       {% endif %}
     </a>
   </nav>

@@ -1671,3 +1671,111 @@ msgstr "Task not found. Enter its title from the checklist."
 
 msgid "В опубликованных инструкциях маршрута нет подтверждённого ответа. Перейдите в раздел «К кому обратиться»."
 msgstr "The published instructions do not contain a supported answer. Open Who to contact for help."
+
+msgid "Мои подопечные — GoGlobal"
+msgstr "My exchange students — GoGlobal"
+
+msgid "Мои подопечные"
+msgstr "My exchange students"
+
+msgid "Здесь показаны студенты, закреплённые за вами. На этапе пребывания вы можете назначать и проверять их задачи."
+msgstr "Students currently assigned to you. During their stay, you can assign and review their tasks."
+
+msgid "Прогресс текущего этапа"
+msgstr "Current stage progress"
+
+msgid "Текущий этап"
+msgstr "Current stage"
+
+msgid "Назначен с"
+msgstr "Assigned since"
+
+msgid "Подтверждённые задачи текущего этапа"
+msgstr "Confirmed tasks for the current stage"
+
+msgid "На текущем этапе нет назначенных задач"
+msgstr "No tasks assigned for the current stage"
+
+msgid "Назначение и проверка задач доступны на этапе пребывания."
+msgstr "Task assignment and review become available during the Stay stage."
+
+msgid "Действия со студентом"
+msgstr "Student actions"
+
+msgid "Задачи студента"
+msgstr "Student tasks"
+
+msgid "Чек-лист маршрута"
+msgstr "Route checklist"
+
+msgid "Подопечных пока нет"
+msgstr "No students assigned yet"
+
+msgid "Куратор назначит вам студентов по обмену. Здесь появится их прогресс."
+msgstr "Your curator will assign exchange students to you. Their progress will appear here."
+
+msgid "Личный кабинет"
+msgstr "My account"
+
+msgid "Студенты"
+msgstr "Students"
+
+msgid "Обмен"
+msgstr "Exchange"
+
+msgid "Уведомления"
+msgstr "Notifications"
+
+msgid "Помощь"
+msgstr "Help"
+
+msgid "Техподдержка"
+msgstr "Technical support"
+
+msgid "Настройки"
+msgstr "Settings"
+
+msgid "Инструкции маршрута"
+msgstr "Route instructions"
+
+msgid "Выберите маршрут, чтобы создать черновик инструкции."
+msgstr "Choose a route to create a draft instruction."
+
+msgid "Создать инструкцию"
+msgstr "Create instruction"
+
+msgid "Сначала создайте действующий маршрут."
+msgstr "Create an active route first."
+
+msgid "Создать маршрут"
+msgstr "Create route"
+
+msgid "Выберите маршрут выше и нажмите «Создать инструкцию»."
+msgstr "Choose a route above and select “Create instruction”."
+
+msgid "Если возникла проблема с работой сайта, напишите нам."
+msgstr "If something on the site is not working, email us."
+
+msgid "подтверждено %(confirmed)s из %(total)s"
+msgstr "%(confirmed)s of %(total)s confirmed"
+
+msgid "Приглашения"
+msgstr "Invitations"
+
+msgid "Вузы"
+msgstr "Universities"
+
+msgid "Маршруты"
+msgstr "Routes"
+
+msgid "Чек-лист"
+msgstr "Checklist"
+
+msgid "Новая инструкция"
+msgstr "New instruction"
+
+msgid "Редактирование инструкции"
+msgstr "Edit instruction"
+
+msgid "Проверка актуальности"
+msgstr "Review freshness"

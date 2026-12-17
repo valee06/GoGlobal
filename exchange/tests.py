@@ -1899,3 +1899,77 @@ class StageTimezoneTests(TestCase):
         body = mail.outbox[-1].body
         self.assertIn("20.12.2026 15:00", body)
         self.assertIn("Europe/Moscow", body)
+
+class BuddyAssignmentNotificationTests(TestCase):
+    """Письмо buddy о назначении: триггер, адресат, отсутствие дублей."""
+
+    def setUp(self):
+        self.u1 = University.objects.create(name="Вуз А")
+        self.u2 = University.objects.create(name="Вуз Б")
+        self.route = ExchangeRoute.objects.create(
+            name="А—Б", from_university=self.u1, to_university=self.u2)
+        self.curator = user("c-notify@ex.com", User.Role.CURATOR)
+        self.student = user("s-notify@ex.com", User.Role.STUDENT)
+        self.buddy = user("b-notify@ex.com", User.Role.BUDDY)
+        self.p = ExchangeParticipation.objects.create(
+            student=self.student, curator=self.curator, route=self.route)
+
+    def _verify(self, account):
+        account.email_verified = True
+        account.save(update_fields=["email_verified"])
+
+    def test_assign_buddy_emails_buddy_in_english(self):
+        """Назначение отправляет buddy одно письмо на английском."""
+        self._verify(self.buddy)
+        with self.captureOnCommitCallbacks(execute=True):
+            assign_buddy(self.curator, self.p, self.buddy)
+        self.assertEqual(len(mail.outbox), 1)
+        letter = mail.outbox[0]
+        self.assertEqual(letter.to, [self.buddy.email])
+        self.assertIn("assigned as a buddy", letter.subject)
+        self.assertIn(self.student.full_name, letter.body)
+        self.assertIn(self.route.name, letter.body)
+
+    def test_repeat_assignment_sends_no_duplicate(self):
+        """Повтор формы не создаёт второе письмо."""
+        self._verify(self.buddy)
+        with self.captureOnCommitCallbacks(execute=True):
+            assign_buddy(self.curator, self.p, self.buddy)
+            assign_buddy(self.curator, self.p, self.buddy)  # повтор формы
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_no_email_without_verified_email(self):
+        """Без подтверждённой почты buddy письмо не уходит."""
+        with self.captureOnCommitCallbacks(execute=True):
+            assign_buddy(self.curator, self.p, self.buddy)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_no_email_when_notifications_disabled(self):
+        """Снятая галочка уведомлений отменяет письмо о назначении."""
+        self._verify(self.buddy)
+        self.buddy.notifications_enabled = False
+        self.buddy.save(update_fields=["notifications_enabled"])
+        with self.captureOnCommitCallbacks(execute=True):
+            assign_buddy(self.curator, self.p, self.buddy)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_no_email_after_privacy_consent_revoked(self):
+        """Отзыв согласия на обработку данных останавливает письмо."""
+        self._verify(self.buddy)
+        self.buddy.consent_revoked_at = timezone.now()
+        self.buddy.save(update_fields=["consent_revoked_at"])
+        with self.captureOnCommitCallbacks(execute=True):
+            assign_buddy(self.curator, self.p, self.buddy)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_ended_assignment_sends_nothing(self):
+        """Быстро заменённое назначение не шлёт письмо прежнему buddy."""
+        self._verify(self.buddy)
+        other = user("b2-notify@ex.com", User.Role.BUDDY)
+        self._verify(other)
+        with self.captureOnCommitCallbacks(execute=True):
+            assign_buddy(self.curator, self.p, self.buddy)
+            assign_buddy(self.curator, self.p, other)  # замена до отправки
+        recipients = [letter.to[0] for letter in mail.outbox]
+        self.assertEqual(recipients.count(self.buddy.email), 0)
+        self.assertEqual(recipients.count(other.email), 1)

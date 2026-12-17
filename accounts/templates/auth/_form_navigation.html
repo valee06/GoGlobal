@@ -1,4 +1,5 @@
 {% load i18n %}
+{% url "home" as curator_home_url %}
 <nav class="auth-navigation" aria-label="{% translate 'Навигация' %}">
   {% with page=request.resolver_match.url_name ns=request.resolver_match.namespace %}
     {% if user.is_authenticated %}
@@ -78,7 +79,7 @@
         {% translate 'Заполните анкету, чтобы перейти в личный кабинет.' %}
       </p>
     {% else %}
-      <a class="secondary-button" href="{{ back_url }}?lang={{ ui_language|urlencode }}">
+      <a class="secondary-button" href="{{ back_url }}?{% if curator_ui and back_url == curator_home_url %}section={{ curator_ui.section }}&amp;{% endif %}lang={{ ui_language|urlencode }}">
         {{ back_label }}
       </a>
     {% endif %}

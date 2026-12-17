@@ -18,7 +18,8 @@ from accounts.models import User
 from exchange.models import ExchangeParticipation
 from exchange.permissions import can_view_participation, is_active_buddy
 from exchange.services import (
-    AI_CONTEXT_MAX_CHARS, ai_knowledge_context, published_instructions,
+    AI_CONTEXT_MAX_CHARS, ai_help_context, ai_knowledge_context,
+    published_instructions,
     tasks_for_participation,
 )
 from exchange.timezones import task_zoneinfo
@@ -139,12 +140,21 @@ def ask(request, participation_pk):
     now = timezone.now()
     language = getattr(request, "ui_language", "ru")
     guide = platform_help(request.user, language)
-    route_context = ai_knowledge_context(
-        participation.route, now=now, max_chars=AI_CONTEXT_MAX_CHARS - len(guide) - 2,
+    # Проверенные контакты помощи — отдельный слой контекста с теми же
+    # правилами показа, что у страницы «К кому обратиться».
+    help_context, help_sources = ai_help_context(
+        participation.route, curator=participation.curator, now=now,
     )
-    context = "\n\n".join(filter(None, (guide, route_context)))
-    allowed_ids = {int(value) for value in CONTEXT_IDS.findall(route_context)}
-    materials = [
+    route_context = ai_knowledge_context(
+        participation.route, now=now,
+        max_chars=(AI_CONTEXT_MAX_CHARS - len(guide)
+                   - len(help_context) - 4),
+    )
+    context = "\n\n".join(filter(None, (guide, help_context, route_context)))
+    allowed_ids = {
+        int(value) for value in CONTEXT_IDS.findall(route_context)
+    } | {source["id"] for source in help_sources}
+    materials = help_sources + [
         _source(item)
         for item in published_instructions(participation.route, for_ai=True, now=now).order_by("id")
         if item.pk in allowed_ids

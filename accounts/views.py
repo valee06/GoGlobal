@@ -15,6 +15,7 @@ from .forms import (BuddyProfileForm, EmailCodeForm, LoginForm,
                     ResetConfirmForm, ResetRequestForm, StaffRegistrationForm,
                     StudentProfileForm, StudentRegistrationForm)
 from .models import BuddyProfile, OneTimeCode, User, Invitation, StudentProfile
+from .notification_preferences import notification_delivery_blockers
 from .services import (kill_user_sessions, login_locked,
                        recalculate_student_reminders,
                        register_login_failure, reset_login_failures,
@@ -619,6 +620,10 @@ def profile_student(request):
         "form": form,
         "heading": ui_gettext("Анкета студента"),
         "button": ui_gettext("Сохранить"),
+        # серверный контракт состояний доставки для UI-02/04:
+        # студент настраивает уведомления в анкете, поэтому причины
+        # недоставки показываются здесь, а не на отдельной странице
+        "delivery_blockers": notification_delivery_blockers(user),
     })
 
 
@@ -683,10 +688,9 @@ def pending(request):
         request.session.pop("pending_approval_user_id", None)
         return redirect("auth:login")
 
-    english = (
-        user.role == User.Role.BUDDY
-        or getattr(request, "ui_language", "ru") == "en"
-    )
+    english = getattr(request, "ui_language", "ru") == "en"
+    if user.role == User.Role.BUDDY:
+        english = request.session.get("buddy_ui_language", "en") == "en"
 
     if english:
         request.session["auth_ui_language"] = "en"
@@ -779,7 +783,10 @@ def entry_page(request, mode="welcome"):
             "label": en_label if english else ru_label,
             "url": target + "?" + urlencode({
                 "role": role,
-                "lang": language,
+                "lang": (
+                    request.session.get("buddy_ui_language", "en")
+                    if role == "buddy" else language
+                ),
             }),
         })
 

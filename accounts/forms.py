@@ -1,12 +1,16 @@
 from django.utils.translation import gettext_lazy as ui_lazy
 from django import forms
-from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.password_validation import password_validators_help_texts, validate_password
+from django.utils.functional import lazy
 from django.utils import timezone
 from django.conf import settings
 import re
 from django.core.validators import EmailValidator
 
 from .models import Invitation, OneTimeCode, User
+
+
+password_help_text = lazy(lambda: " ".join(password_validators_help_texts()), str)()
 
 
 class StaffRegistrationForm(forms.Form):
@@ -20,6 +24,7 @@ class StaffRegistrationForm(forms.Form):
     password = forms.CharField(
         widget=forms.PasswordInput,
         label=ui_lazy('Пароль'),
+        help_text=password_help_text,
     )
     role = forms.ChoiceField(
         choices=[
@@ -44,7 +49,7 @@ class StaffRegistrationForm(forms.Form):
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        existing = User.objects.filter(email=email).first()
+        existing = User.objects.filter(email__iexact=email).first()
         if existing:
             if existing.email_verified:
                 raise forms.ValidationError(
@@ -91,7 +96,11 @@ class StudentRegistrationForm(forms.Form):
     """регистрация студента по коду куратора."""
     invitation_code = forms.CharField(max_length=12, label=ui_lazy('Код куратора'))
     email = forms.EmailField(label=ui_lazy('Электронная почта'))
-    password = forms.CharField(widget=forms.PasswordInput, label=ui_lazy('Пароль'))
+    password = forms.CharField(
+        widget=forms.PasswordInput,
+        label=ui_lazy('Пароль'),
+        help_text=password_help_text,
+    )
     consent_personal_data = forms.BooleanField(
         label=ui_lazy('Согласие на обработку персональных данных'))
 
@@ -110,7 +119,7 @@ class StudentRegistrationForm(forms.Form):
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        existing = User.objects.filter(email=email).first()
+        existing = User.objects.filter(email__iexact=email).first()
         if existing:
             if existing.email_verified:
                 raise forms.ValidationError(
@@ -142,16 +151,24 @@ class LoginForm(forms.Form):
     email = forms.EmailField(label=ui_lazy('Электронная почта'))
     password = forms.CharField(widget=forms.PasswordInput, label=ui_lazy('Пароль'))
 
+    def clean_email(self):
+        # аккаунты хранятся в нижнем регистре — вход нечувствителен к регистру
+        return self.cleaned_data["email"].strip().lower()
+
 
 class ResetRequestForm(forms.Form):
     """запрос восстановления."""
     email = forms.EmailField(label=ui_lazy('Электронная почта'))
+
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()
 
 
 class ResetConfirmForm(forms.Form):
     new_password = forms.CharField(
         widget=forms.PasswordInput,
         label=ui_lazy('Новый пароль'),
+        help_text=password_help_text,
     )
     new_password_confirm = forms.CharField(
         widget=forms.PasswordInput,
@@ -213,15 +230,16 @@ class StudentProfileForm(forms.Form):
         self.fields["notifications_enabled"] = consent_field()
 
     def clean_notification_timezone(self):
-        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        from zoneinfo import ZoneInfoNotFoundError
+        from exchange.timezones import resolve_zoneinfo
         value = self.cleaned_data["notification_timezone"].strip()
         if value:
             try:
-                ZoneInfo(value)
+                resolve_zoneinfo(value)
             except (ZoneInfoNotFoundError, ValueError):
                 raise forms.ValidationError(
                     ui_lazy('Неизвестный часовой пояс.'))
-        return value
+        return value.lower()
 
     def clean_notification_address(self):
         value = self.cleaned_data["notification_address"].strip()

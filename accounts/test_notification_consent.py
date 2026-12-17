@@ -53,7 +53,10 @@ class NotificationConsentTests(TestCase):
             self.user.role = role
             self.user.save(update_fields=["role"])
             self.client.force_login(self.user)
-            self.assertEqual(self.client.get(url).status_code, 200)
+            if role == User.Role.STUDENT:
+                self.assertRedirects(self.client.get(url), reverse("profile_student") + "?lang=ru")
+            else:
+                self.assertEqual(self.client.get(url).status_code, 200)
         response = self.client.post(url, {"notification_channel": "email", "notifications_enabled": "on"})
         self.assertEqual(response.status_code, 302)
         self.user.refresh_from_db()

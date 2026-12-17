@@ -78,8 +78,8 @@
       {% translate "Контакты ответственных" %}
     </a>
 
-    <a class="secondary-button" href="{% url 'home' %}?lang={{ ui_language|urlencode }}">
-      {% translate "В кабинет" %}
+    <a class="secondary-button" href="{% url 'home' %}?section=help&amp;lang={{ ui_language|urlencode }}">
+      {% if ui_language == "en" %}← back to help{% else %}← к разделу «помощь»{% endif %}
     </a>
   </nav>
 </section>
