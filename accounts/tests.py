@@ -947,3 +947,85 @@ class NotificationDeliveryBlockersTests(TestCase):
             reverse("auth:notification_preferences"))
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "не дойдут")
+
+
+class EmailCaseAndApprovalCommandTests(TestCase):
+    """D-16.4: единый регистр email и пригодная для Docker команда одобрения."""
+
+    def test_manager_stores_email_lowercase(self):
+        """Единая точка нормализации: аккаунт хранится в нижнем регистре."""
+        account = User.objects.create_user(
+            email="MixedCase@Ex.COM", password="Passw0rd!",
+            role=User.Role.STUDENT)
+        self.assertEqual(account.email, "mixedcase@ex.com")
+
+    def test_login_accepts_any_email_case(self):
+        """Вход регистронезависим: хранимый lowercase, ввод любой."""
+        account = User.objects.create_user(
+            email="case@ex.com", password="Passw0rd!",
+            role=User.Role.STUDENT, is_approved=True,
+            email_verified=True)
+        response = self.client.post(reverse("auth:login"), {
+            "email": "CASE@ex.com",
+            "password": "Passw0rd!",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(str(self.client.session.get("_auth_user_id")),
+                         str(account.pk))
+
+    def test_duplicate_registration_rejected_in_any_case(self):
+        """Повторная регистрация того же адреса в другом регистре запрещена."""
+        from .forms import StudentRegistrationForm
+        User.objects.create_user(
+            email="dup@ex.com", password="Passw0rd!",
+            role=User.Role.STUDENT, email_verified=True)
+        curator = User.objects.create_user(
+            email="cur-dup@ex.com", password="Passw0rd!",
+            role=User.Role.CURATOR, is_approved=True)
+        invitation = make_invitation(curator)
+        form = StudentRegistrationForm(data={
+            "invitation_code": invitation.code,
+            "email": "DUP@ex.com",
+            "password": "Passw0rd!",
+            "consent_personal_data": "on",
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn("email", form.errors)
+
+    @override_settings(
+        APPROVE_USER_COMMAND_PREFIX=(
+            "docker compose -f docker-compose.prod.yml"
+            " exec web python manage.py"),
+        TEAM_NOTIFICATIONS_EMAIL="team@ex.com",
+    )
+    def test_approval_email_contains_docker_command(self):
+        """На проде письмо содержит копируемую docker-команду."""
+        from .emails import send_approval_request
+        buddy = User.objects.create_user(
+            email="newbuddy@ex.com", password="Passw0rd!",
+            role=User.Role.BUDDY, is_approved=False,
+            email_verified=True, full_name="Тест Buddy")
+        result = send_approval_request(buddy)
+        self.assertIs(result, MailResult.ACCEPTED)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["team@ex.com"])
+        self.assertIn(
+            "docker compose -f docker-compose.prod.yml"
+            " exec web python manage.py"
+            " approve_user newbuddy@ex.com --by",
+            mail.outbox[0].body,
+        )
+
+    @override_settings(TEAM_NOTIFICATIONS_EMAIL="team@ex.com")
+    def test_approval_email_default_command_is_manage_py(self):
+        """Локально без настройки остаётся python manage.py."""
+        from .emails import send_approval_request
+        buddy = User.objects.create_user(
+            email="newbuddy@ex.com", password="Passw0rd!",
+            role=User.Role.BUDDY, is_approved=False,
+            email_verified=True, full_name="Тест Buddy")
+        send_approval_request(buddy)
+        self.assertIn(
+            "python manage.py approve_user newbuddy@ex.com --by",
+            mail.outbox[0].body,
+        )

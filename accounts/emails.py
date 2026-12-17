@@ -107,8 +107,9 @@ def send_approval_request(user) -> MailResult:
         f"В GoGlobal зарегистрировался и подтвердил почту новый {role_label}.\n\n"
         f"Имя: {user.full_name or '—'}\n"
         f"Email: {user.email}\n\n"
-        "Чтобы открыть доступ, выполните на сервере:\n"
-        f"python manage.py approve_user {user.email} --by \"<ваше имя>\" --approve\n\n"
+        "Чтобы открыть доступ, выполните на сервере в каталоге проекта:\n"
+        f"{settings.APPROVE_USER_COMMAND_PREFIX}"
+        f" approve_user {user.email} --by \"<ваше имя>\" --approve\n\n"
         "Если заявка не наша — ничего не делайте: без одобрения доступ не откроется."
     )
     return send_email(settings.TEAM_NOTIFICATIONS_EMAIL, subject, message)

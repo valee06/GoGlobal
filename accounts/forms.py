@@ -44,7 +44,7 @@ class StaffRegistrationForm(forms.Form):
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        existing = User.objects.filter(email=email).first()
+        existing = User.objects.filter(email__iexact=email).first()
         if existing:
             if existing.email_verified:
                 raise forms.ValidationError(
@@ -110,7 +110,7 @@ class StudentRegistrationForm(forms.Form):
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        existing = User.objects.filter(email=email).first()
+        existing = User.objects.filter(email__iexact=email).first()
         if existing:
             if existing.email_verified:
                 raise forms.ValidationError(
@@ -142,10 +142,17 @@ class LoginForm(forms.Form):
     email = forms.EmailField(label=ui_lazy('Электронная почта'))
     password = forms.CharField(widget=forms.PasswordInput, label=ui_lazy('Пароль'))
 
+    def clean_email(self):
+        # аккаунты хранятся в нижнем регистре — вход нечувствителен к регистру
+        return self.cleaned_data["email"].strip().lower()
+
 
 class ResetRequestForm(forms.Form):
     """запрос восстановления."""
     email = forms.EmailField(label=ui_lazy('Электронная почта'))
+
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()
 
 
 class ResetConfirmForm(forms.Form):
