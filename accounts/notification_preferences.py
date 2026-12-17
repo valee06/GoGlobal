@@ -66,6 +66,33 @@ def save_notification_preferences(user, data):
     return True
 
 
+def notification_delivery_blockers(user):
+    """Причины, по которым письма не дойдут даже при включённых
+    уведомлениях — серверный контракт состояний для UI-02/04.
+
+    Возвращает машиночитаемые коды в порядке приоритета показа.
+    Состояние «галочка снята» сюда не входит: это штатный выбор
+    пользователя, а не блокировка доставки. Пустой список у
+    пользователя с включёнными уведомлениями означает, что письма
+    должны доходить. Запреты здесь только констатируются — ни один
+    код не снимается и согласие не восстанавливается автоматически.
+    """
+    blockers = []
+    if user.anonymized_at is not None:
+        blockers.append("anonymized")
+    if user.consent_revoked_at is not None:
+        blockers.append("privacy_consent_revoked")
+    if not user.is_active:
+        blockers.append("account_inactive")
+    if not user.email_verified:
+        blockers.append("email_unverified")
+    if user.role != User.Role.STUDENT and not user.is_approved:
+        blockers.append("awaiting_approval")
+    if user.notification_channel != User.NotificationChannel.EMAIL:
+        blockers.append("channel_unavailable")
+    return blockers
+
+
 @login_required
 def notification_preferences(request):
     user = request.user
@@ -86,4 +113,6 @@ def notification_preferences(request):
                 return redirect(settings_url)
             return redirect(request.get_full_path())
         form.add_error(None, "Notifications unavailable for this account." if english else "Для этого аккаунта уведомления недоступны.")
-    return render(request, "auth/notification_preferences.html", {"form": form})
+    return render(request, "auth/notification_preferences.html",
+                  {"form": form,
+                   "delivery_blockers": notification_delivery_blockers(user)})
