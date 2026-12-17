@@ -15,6 +15,7 @@ from .forms import (BuddyProfileForm, EmailCodeForm, LoginForm,
                     ResetConfirmForm, ResetRequestForm, StaffRegistrationForm,
                     StudentProfileForm, StudentRegistrationForm)
 from .models import BuddyProfile, OneTimeCode, User, Invitation, StudentProfile
+from .notification_preferences import notification_delivery_blockers
 from .services import (kill_user_sessions, login_locked,
                        recalculate_student_reminders,
                        register_login_failure, reset_login_failures,
@@ -619,6 +620,10 @@ def profile_student(request):
         "form": form,
         "heading": ui_gettext("Анкета студента"),
         "button": ui_gettext("Сохранить"),
+        # серверный контракт состояний доставки для UI-02/04:
+        # студент настраивает уведомления в анкете, поэтому причины
+        # недоставки показываются здесь, а не на отдельной странице
+        "delivery_blockers": notification_delivery_blockers(user),
     })
 
 

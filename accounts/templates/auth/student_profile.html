@@ -16,6 +16,16 @@
     {% include "auth/_profile_field.html" with field=form.full_name %}
     <h2 class="catalog-name">{% translate "Настройки уведомлений" %}</h2>
     <p class="field-help">{% translate "Сохранение настроек не отправляет пробное сообщение и не подтверждает доставку." %}</p>
+    {% if delivery_blockers %}
+    <div class="form-alert" role="alert">
+      <p>{% translate "Даже с включёнными уведомлениями письма сейчас не дойдут:" %}</p>
+      <ul>
+        {% for blocker in delivery_blockers %}
+        <li>{% if blocker == "anonymized" %}{% translate "Персональные данные удалены — уведомления для этого аккаунта недоступны." %}{% elif blocker == "privacy_consent_revoked" %}{% translate "Отозвано согласие на обработку персональных данных, поэтому отправка остановлена. Повторное включение возможно только с новым явным согласием." %}{% elif blocker == "account_inactive" %}{% translate "Аккаунт деактивирован." %}{% elif blocker == "email_unverified" %}{% translate "Почта аккаунта ещё не подтверждена — подтвердите её кодом из письма." %}{% elif blocker == "awaiting_approval" %}{% translate "Аккаунт ждёт одобрения куратором. После одобрения уведомления начнут приходить автоматически." %}{% elif blocker == "channel_unavailable" %}{% translate "Выбранный канал доставки недоступен." %}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
     {% include "auth/_profile_field.html" with field=form.notification_channel %}
     {% include "auth/_profile_field.html" with field=form.notification_address %}
     {% include "auth/_profile_field.html" with field=form.notifications_enabled %}

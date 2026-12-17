@@ -933,18 +933,48 @@ class NotificationDeliveryBlockersTests(TestCase):
             notification_delivery_blockers(account)[0], "anonymized")
 
     def test_preferences_page_shows_blockers(self):
-        account = self._user("page@ex.com", verified=False)
+        # Отдельная страница настроек остаётся для buddy/куратора.
+        account = self._user("page@ex.com", role=User.Role.BUDDY,
+                             verified=False)
         self.client.force_login(account)
         response = self.client.get(
             reverse("auth:notification_preferences"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "не дойдут")
+        # интерфейс buddy по умолчанию английский
+        self.assertContains(response, "will not be delivered yet")
 
     def test_preferences_page_quiet_for_clear_account(self):
-        account = self._user("clear@ex.com")
+        account = self._user("clear@ex.com", role=User.Role.BUDDY)
         self.client.force_login(account)
         response = self.client.get(
             reverse("auth:notification_preferences"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "не дойдут")
+        self.assertNotContains(response, "will not be delivered yet")
+
+    def test_preferences_page_redirects_student_to_profile(self):
+        # Студент настраивает уведомления в анкете, не на отдельной странице.
+        account = self._user("redir@ex.com")
+        self.client.force_login(account)
+        response = self.client.get(
+            reverse("auth:notification_preferences"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("profile_student"), response["Location"])
+
+    def test_student_profile_shows_blockers(self):
+        # Причины недоставки видны студенту в анкете (UI-02/04).
+        account = self._user("profile@ex.com")
+        account.consent_revoked_at = timezone.now()
+        account.save(update_fields=["consent_revoked_at"])
+        self.client.force_login(account)
+        response = self.client.get(reverse("profile_student"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "не дойдут")
+
+    def test_student_profile_quiet_for_clear_account(self):
+        account = self._user("profileclear@ex.com")
+        self.client.force_login(account)
+        response = self.client.get(reverse("profile_student"))
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "не дойдут")
 
