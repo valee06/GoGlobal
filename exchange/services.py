@@ -781,6 +781,7 @@ def help_entries(route, *, curator=None, now=None):
             fallback = True
         entries.append({
             "category": r.category,
+            "routing_id": r.pk,
             "first_steps": r.first_steps,
             "priority": r.priority,
             "contact": shown_contact,
@@ -788,3 +789,81 @@ def help_entries(route, *, curator=None, now=None):
             "configured": shown_contact is not None,
         })
     return entries
+
+
+AI_HELP_CONTEXT_MAX_CHARS = 4000
+# Идентификаторы источников-контактов не пересекаются с pk инструкций
+# (положительные числа) и справкой платформы [0].
+AI_HELP_SOURCE_BASE = 1_000_000
+
+
+def ai_help_context(route, *, curator=None, now=None,
+                    max_chars=AI_HELP_CONTEXT_MAX_CHARS):
+    """Проверенные контакты помощи маршрута для AI-адаптера.
+
+    Правила показа — те же, что у страницы «К кому обратиться»
+    (help_entries): активные категории, неархивные правила, контакт
+    только активный и проверенный, иначе резервный контакт куратора.
+    Непроверенные и неактивные контакты в контекст не попадают: ИИ
+    опирается только на данные, которые пользователь видит сам, и не
+    может выдумать контакт — подходящих материалов тогда просто нет.
+    Правила без подтверждённого контакта источником не становятся:
+    честный fallback остаётся странице «К кому обратиться».
+
+    Возвращает пару (текст контекста, источники для показа цитат).
+    Блок, не влезающий в лимит, отбрасывается целиком.
+    """
+    def field(contact, name):
+        if isinstance(contact, dict):
+            return contact.get(name)
+        return getattr(contact, name)
+
+    parts, sources, size = [], [], 0
+    for entry in help_entries(route, curator=curator, now=now):
+        if not entry["configured"]:
+            continue
+        contact = entry["contact"]
+        source_id = AI_HELP_SOURCE_BASE + entry["routing_id"]
+        category_name = str(entry["category"])
+        kind = "проверенный контакт помощи маршрута"
+        if entry["is_fallback"]:
+            kind += " (резервный — куратор)"
+        lines = [
+            f"[{source_id}] Категория: {category_name}",
+            f"Тип: {kind}",
+        ]
+        first_steps = (entry["first_steps"] or "").strip()
+        if first_steps:
+            lines.append(f"Первые действия: {first_steps}")
+        contact_type = (field(contact, "contact_type") or "").strip()
+        contact_value = (field(contact, "contact_value") or "").strip()
+        responsibility = (field(contact, "responsibility") or "").strip()
+        if responsibility:
+            lines.append(f"Зона ответственности: {responsibility}")
+        lines.append(
+            f"Контакт: {field(contact, 'name')} — "
+            f"{contact_type}: {contact_value}")
+        schedule = (field(contact, "work_schedule") or "").strip()
+        if schedule:
+            lines.append(f"График: {schedule}")
+        verified_at = field(contact, "verified_at")
+        if verified_at:
+            lines.append(f"Проверено: {verified_at:%d.%m.%Y}")
+        block = "\n".join(lines)
+        if size + len(block) > max_chars:
+            continue
+        parts.append(block)
+        size += len(block) + 2  # разделитель между материалами
+
+        url = field(contact, "external_url")
+        if callable(url):
+            url = url()
+        sources.append({
+            "id": source_id,
+            "title": category_name,
+            "source": (f"{field(contact, 'name')} — "
+                       f"{contact_type}: {contact_value}"),
+            "verified_at": verified_at,
+            "url": url or "",
+        })
+    return "\n\n".join(parts), sources
