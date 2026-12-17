@@ -683,10 +683,9 @@ def pending(request):
         request.session.pop("pending_approval_user_id", None)
         return redirect("auth:login")
 
-    english = (
-        user.role == User.Role.BUDDY
-        or getattr(request, "ui_language", "ru") == "en"
-    )
+    english = getattr(request, "ui_language", "ru") == "en"
+    if user.role == User.Role.BUDDY:
+        english = request.session.get("buddy_ui_language", "en") == "en"
 
     if english:
         request.session["auth_ui_language"] = "en"
@@ -779,7 +778,10 @@ def entry_page(request, mode="welcome"):
             "label": en_label if english else ru_label,
             "url": target + "?" + urlencode({
                 "role": role,
-                "lang": language,
+                "lang": (
+                    request.session.get("buddy_ui_language", "en")
+                    if role == "buddy" else language
+                ),
             }),
         })
 

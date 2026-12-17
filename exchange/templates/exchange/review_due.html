@@ -41,7 +41,7 @@
 <hr>
 <p>
   <a href="{% url 'exchange:instruction_list' %}?lang={{ ui_language|urlencode }}">{% translate "Инструкции" %}</a> |
-  <a href="{% url 'home' %}?lang={{ ui_language|urlencode }}">{% translate "В кабинет" %}</a>
+  <a href="{% url 'home' %}?section=exchange&amp;lang={{ ui_language|urlencode }}">{% if ui_language == "en" %}← back to exchange{% else %}← к разделу «обмен»{% endif %}</a>
 </p>
 </section>
 {% endblock %}

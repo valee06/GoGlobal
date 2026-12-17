@@ -13,16 +13,13 @@ class AuthLanguageMiddleware:
         if requested_language in ("ru", "en"):
             language = requested_language
 
-        # При выборе buddy включаем английский.
-        if request.GET.get("role") == "buddy":
-            language = "en"
-
-        # После входа используем фактическую роль аккаунта.
-        if (
-            request.user.is_authenticated
-            and request.user.role == "buddy"
-        ):
-            language = "en"
+        buddy_context = request.GET.get("role") == "buddy" or (
+            request.user.is_authenticated and request.user.role == "buddy"
+        )
+        if buddy_context:
+            if requested_language in ("ru", "en"):
+                request.session["buddy_ui_language"] = requested_language
+            language = request.session.get("buddy_ui_language", "en")
 
         if language not in ("ru", "en"):
             language = "ru"

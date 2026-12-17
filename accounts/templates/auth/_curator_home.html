@@ -3,8 +3,7 @@
   {% include "exchange/_curator_students.html" with profiles=curator_ui.profiles %}
 {% else %}
 <section class="curator-hub" aria-labelledby="workspace-heading">
-  <p class="curator-eyebrow">{% if ui_language == "en" %}curator workspace{% else %}кабинет куратора{% endif %}</p>
-  <h1 id="workspace-heading" class="auth-heading">{% if curator_ui.section == "exchange" %}{% if ui_language == "en" %}exchange{% else %}обмен{% endif %}{% elif curator_ui.section == "help" %}{% if ui_language == "en" %}help{% else %}помощь{% endif %}{% elif curator_ui.section == "notifications" %}{% if ui_language == "en" %}notifications{% else %}уведомления{% endif %}{% else %}{% if ui_language == "en" %}settings{% else %}настройки{% endif %}{% endif %}</h1>
+  <h1 id="workspace-heading" class="auth-heading">{{ curator_ui.section_label }}</h1>
   {% include "exchange/_messages.html" %}
   {% if curator_ui.section == "exchange" %}
     <p class="auth-message">{% if ui_language == "en" %}Universities, exchange routes and student guidance.{% else %}Вузы, маршруты обмена и материалы для студентов.{% endif %}</p>
@@ -19,6 +18,9 @@
       <a class="curator-section-card" href="{% url 'exchange:category_list' %}?lang={{ ui_language|urlencode }}"><h2>{% if ui_language == "en" %}help categories{% else %}категории помощи{% endif %}</h2><p>{% if ui_language == "en" %}organise topics students may need help with{% else %}сгруппируйте вопросы студентов по темам{% endif %}</p><span aria-hidden="true">→</span></a>
       <a class="curator-section-card" href="{% url 'exchange:contact_list' %}?lang={{ ui_language|urlencode }}"><h2>{% if ui_language == "en" %}responsible contacts{% else %}контакты ответственных{% endif %}</h2><p>{% if ui_language == "en" %}contact details and areas of responsibility{% else %}способы связи и зоны ответственности{% endif %}</p><span aria-hidden="true">→</span></a>
     </div>
+  {% elif curator_ui.section == "support" %}
+    <p class="auth-message">{% translate "Если возникла проблема с работой сайта, напишите нам." %}</p>
+    <a class="secondary-button" href="mailto:goglobal.care@yandex.com">goglobal.care@yandex.com</a>
   {% elif curator_ui.section == "settings" %}
     <p class="auth-message">{% if ui_language == "en" %}Your account, notification preferences and personal data consent.{% else %}Ваш аккаунт, настройки уведомлений и согласие на обработку данных.{% endif %}</p>
     <div class="curator-settings-grid">
