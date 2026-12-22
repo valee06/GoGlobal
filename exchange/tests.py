@@ -1328,6 +1328,26 @@ class StageChangeServiceTests(TestCase):
         self.assertTrue(task_p.is_archived)
         self.assertTrue(task_s.is_archived)
 
+    def test_only_newly_archived_tasks_recalculate_reminders(self):
+        task_p, _ = assign_task(self.curator, self.p, self.item_p)
+        with patch("exchange.services.recalculate_reminders") as recalc:
+            change_stage(self.curator, self.p, Stage.STAY)
+            recalc.assert_called_once_with(task_p.pk)
+
+        task_p.refresh_from_db()
+        archived_at = task_p.updated_at
+        self.p.refresh_from_db()
+        task_s, _ = assign_task(self.buddy, self.p, self.item_s)
+        with patch("exchange.services.recalculate_reminders") as recalc:
+            complete_exchange(self.curator, self.p)
+            recalc.assert_called_once_with(task_s.pk)
+
+        task_p.refresh_from_db()
+        task_s.refresh_from_db()
+        self.assertTrue(task_p.is_archived)
+        self.assertTrue(task_s.is_archived)
+        self.assertEqual(task_p.updated_at, archived_at)
+
     def test_complete_exchange_schedules_cleanup_once(self):
         stale_participation = ExchangeParticipation.objects.get(pk=self.p.pk)
 

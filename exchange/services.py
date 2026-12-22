@@ -50,6 +50,22 @@ def lock_personal_task(task_id):
     )
 
 
+def _archive_tasks(tasks):
+    """Архивировать только активные задачи и вернуть их идентификаторы."""
+    task_ids = list(tasks.filter(is_archived=False).values_list("pk", flat=True))
+    if task_ids:
+        PersonalTask.objects.filter(pk__in=task_ids).update(
+            is_archived=True, updated_at=timezone.now(),
+        )
+    return task_ids
+
+
+def _recalculate_archived_task_reminders(task_ids):
+    """Пересчитать напоминания после выхода из транзакции архивирования."""
+    for task_id in task_ids:
+        recalculate_reminders(task_id)
+
+
 def change_stage(user, participation, new_stage, *, forward_only=False):
     """Смена текущего этапа участия.
 
@@ -78,14 +94,9 @@ def change_stage(user, participation, new_stage, *, forward_only=False):
             return participation
         participation.current_stage = new_stage
         participation.save(update_fields=["current_stage"])
-        archived_ids = list(
-            participation.tasks
-            .filter(is_archived=False)
-            .exclude(item__stage=new_stage)
-            .values_list("id", flat=True))
-        if archived_ids:
-            PersonalTask.objects.filter(id__in=archived_ids).update(
-                is_archived=True, updated_at=timezone.now())
+        archived_ids = _archive_tasks(
+            participation.tasks.exclude(item__stage=new_stage),
+        )
         record_domain_event(
             operation="stage.change", object_type="participation",
             result="success", actor_id=user.id, object_id=participation.pk,
@@ -102,8 +113,7 @@ def change_stage(user, participation, new_stage, *, forward_only=False):
         )
     # напоминания архивных задач больше не нужны;
     # сбой планировщика не откатывает смену этапа
-    for task_id in archived_ids:
-        recalculate_reminders(task_id)
+    _recalculate_archived_task_reminders(archived_ids)
     return participation
 
 
@@ -132,12 +142,7 @@ def complete_exchange(user, participation):
         active = participation.buddy_assignments.filter(ended_at__isnull=True)
         active.update(ended_at=timezone.now())  # назначение buddy закрывается
         # завершение обмена архивирует все оставшиеся задачи
-        archived_ids = list(
-            participation.tasks.filter(is_archived=False)
-            .values_list("id", flat=True))
-        if archived_ids:
-            PersonalTask.objects.filter(id__in=archived_ids).update(
-                is_archived=True, updated_at=timezone.now())
+        archived_ids = _archive_tasks(participation.tasks)
         # завершение запускает обезличивание - фиксируем
         # постановку в очередь с минимальными идентификаторами
         record_domain_event(
@@ -157,8 +162,7 @@ def complete_exchange(user, participation):
         )
     # напоминания по архивным задачам отменяются; сбой планировщика
     # не откатывает завершение обмена
-    for task_id in archived_ids:
-        recalculate_reminders(task_id)
+    _recalculate_archived_task_reminders(archived_ids)
     return participation
 
 
@@ -375,12 +379,9 @@ def change_route(user, participation, new_route):
         old_route_name = participation.route.name
         participation.route = new_route
         participation.save(update_fields=['route'])
-        archived_ids = list(participation.tasks.filter(is_archived=False).exclude(item__route=new_route).values_list('pk', flat=True))
-        if archived_ids:
-            PersonalTask.objects.filter(pk__in=archived_ids).update(
-                is_archived=True,
-                updated_at=timezone.now(),
-            )
+        archived_ids = _archive_tasks(
+            participation.tasks.exclude(item__route=new_route),
+        )
 
         transaction.on_commit(
             partial(
@@ -392,8 +393,7 @@ def change_route(user, participation, new_route):
             )
         )
 
-    for task_id in archived_ids:
-        recalculate_reminders(task_id)
+    _recalculate_archived_task_reminders(archived_ids)
     return participation
 
 
