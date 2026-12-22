@@ -1795,6 +1795,15 @@ class StageTimezoneTests(TestCase):
     preparation/return — отправляющий вуз, stay — принимающий."""
 
     def setUp(self):
+        clock = patch(
+            "django.utils.timezone.now",
+            return_value=timezone.datetime(
+                2026, 12, 10, 12, 0, tzinfo=ZoneInfo("UTC"),
+            ),
+        )
+        clock.start()
+        self.addCleanup(clock.stop)
+
         self.u1 = University.objects.create(
             name="Вуз А", timezone="Europe/Moscow")      # UTC+3
         self.u2 = University.objects.create(
