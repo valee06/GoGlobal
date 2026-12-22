@@ -6,6 +6,9 @@ from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.utils import timezone
 
+from .email_utils import normalize_email_address
+
+
 class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra):
         if not email:
@@ -14,7 +17,9 @@ class UserManager(BaseUserManager):
         # поэтому вход/восстановление/блокировки регистронезависимы,
         # а дубликаты «тот же адрес в другом регистре» невозможны
         user = self.model(
-            email=self.normalize_email(email).strip().lower(), **extra)
+            email=normalize_email_address(self.normalize_email(email)),
+            **extra,
+        )
         user.set_password(password)
         user.save(using=self._db)
         return user

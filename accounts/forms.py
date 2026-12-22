@@ -7,6 +7,7 @@ from django.conf import settings
 import re
 from django.core.validators import EmailValidator
 
+from .email_utils import normalize_email_address
 from .models import Invitation, OneTimeCode, User
 
 
@@ -48,7 +49,7 @@ class StaffRegistrationForm(forms.Form):
             self.fields["role"].initial = selected_role
 
     def clean_email(self):
-        email = self.cleaned_data["email"].strip().lower()
+        email = normalize_email_address(self.cleaned_data["email"])
         existing = User.objects.filter(email__iexact=email).first()
         if existing:
             if existing.email_verified:
@@ -118,7 +119,7 @@ class StudentRegistrationForm(forms.Form):
         return code
 
     def clean_email(self):
-        email = self.cleaned_data["email"].strip().lower()
+        email = normalize_email_address(self.cleaned_data["email"])
         existing = User.objects.filter(email__iexact=email).first()
         if existing:
             if existing.email_verified:
@@ -153,7 +154,7 @@ class LoginForm(forms.Form):
 
     def clean_email(self):
         # аккаунты хранятся в нижнем регистре — вход нечувствителен к регистру
-        return self.cleaned_data["email"].strip().lower()
+        return normalize_email_address(self.cleaned_data["email"])
 
 
 class ResetRequestForm(forms.Form):
@@ -161,7 +162,7 @@ class ResetRequestForm(forms.Form):
     email = forms.EmailField(label=ui_lazy('Электронная почта'))
 
     def clean_email(self):
-        return self.cleaned_data["email"].strip().lower()
+        return normalize_email_address(self.cleaned_data["email"])
 
 
 class ResetConfirmForm(forms.Form):
