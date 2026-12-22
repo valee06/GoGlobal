@@ -5,6 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .audit import record_domain_event
+from .email_utils import normalize_email_address
 from .models import User
 from exchange.models import PersonalTask
 from exchange.reminders import recalculate_reminders
@@ -17,27 +18,36 @@ def kill_user_sessions(user):
             s.delete()
 
 
-def _key(email):
-    return f"loginfail:{email.strip().lower()}"
+def _login_failure_key(email):
+    return f"loginfail:{normalize_email_address(email)}"
+
+
+def _login_lock_key(email):
+    return f"loginlock:{normalize_email_address(email)}"
 
 
 def login_locked(email):
-    return bool(cache.get(f"loginlock:{email.strip().lower()}"))
+    return bool(cache.get(_login_lock_key(email)))
 
 
 def register_login_failure(email):
     """10 неудач подряд -> пауза LOGIN_LOCK_MINUTES."""
-    fails = (cache.get(_key(email)) or 0) + 1
+    failure_key = _login_failure_key(email)
+    fails = (cache.get(failure_key) or 0) + 1
+
     if fails >= settings.LOGIN_MAX_ATTEMPTS:
-        cache.set(f"loginlock:{email.strip().lower()}", True,
-                  timeout=settings.LOGIN_LOCK_MINUTES * 60)
-        cache.delete(_key(email))
+        cache.set(
+            _login_lock_key(email),
+            True,
+            timeout=settings.LOGIN_LOCK_MINUTES * 60,
+        )
+        cache.delete(failure_key)
     else:
-        cache.set(_key(email), fails, timeout=3600)
+        cache.set(failure_key, fails, timeout=3600)
 
 
 def reset_login_failures(email):
-    cache.delete(_key(email))
+    cache.delete(_login_failure_key(email))
 
 
 def recalculate_student_reminders(user):

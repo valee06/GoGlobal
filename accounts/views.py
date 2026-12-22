@@ -411,7 +411,7 @@ def reset_request(request):
         form = ResetRequestForm(request.POST)
 
         if form.is_valid():
-            email = form.cleaned_data["email"].strip().lower()
+            email = form.cleaned_data["email"]
             request.session["pending_reset_email"] = email
 
             user = User.objects.filter(
